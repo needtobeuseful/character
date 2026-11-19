@@ -1,6 +1,6 @@
 // Редактор персонажа: гардероб зрителя и его фигурка.
 //
-// Ссылку на редактор присылает бот по команде !персонаж. После # в ней -
+// Ссылку на редактор присылает бот - за награду канала (или !персонаж). После # в ней -
 // один код (codec.js, encodeLink): ник зрителя, его гардероб и то, что
 // сейчас надето. Старые ссылки (#n=ник&i=гардероб&l=образ) тоже
 // открываются. Всё после # браузер никуда не отправляет - страница читает
@@ -17,10 +17,27 @@
 // «!персонаж КОД», и бот сам проверяет, что всё это есть в его гардеробе.
 
 import * as THREE from 'three';
-import { Wardrobe, buildFigure, FACING, Blinker, breathe } from './figure.js';
+import { Wardrobe, buildFigure, FACING, Blinker, breathe, hidesBottom, isLong } from './figure.js';
 import { decodeLook, decodeWardrobe, encodeLink, encodeLook, LINK_AVATAR, readLink } from './codec.js';
 
 const $ = (selector) => document.querySelector(selector);
+
+// Раскладка на телефоне - те же условия, что в style.css: вертикально панель
+// снизу, горизонтально - справа. TOUCH - управляют пальцем, а не мышью
+const PHONE = matchMedia('(max-width: 760px) and (orientation: portrait), (max-width: 560px)');
+const LANDSCAPE = matchMedia('(max-height: 500px) and (orientation: landscape) and (min-width: 561px)');
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+
+// На телефоне - сколько пикселей сцены закрыто: сверху шапкой и снизу краем
+// панели (вертикально). Сцену вписываем в то, что между ними. Горизонтально
+// шапка - две плашки по углам, середину не закрывает. null - не телефон
+function stageInsets(stage) {
+  if (LANDSCAPE.matches) return { top: 0, bottom: 0 };
+  if (!PHONE.matches) return null;
+  const height = stage.clientHeight;
+  const top = document.querySelector('.topbar').getBoundingClientRect().bottom - stage.getBoundingClientRect().top + 6;
+  return { top: Math.max(0, Math.min(height * 0.3, top)), bottom: 16 };
+}
 
 const toastEl = $('#toast');
 let toastTimer = 0;
@@ -47,6 +64,8 @@ const catalog = await fetch('catalog.json', { cache: 'no-cache' }).then((respons
 const wardrobe = new Wardrobe(catalog);
 const RARITIES = catalog.rarities || {};
 const SETS = catalog.sets || {};
+// Номера вещей, убранных из игры: в старых ссылках они просто пропускаются
+const RETIRED = new Set(Object.values(catalog.retired || {}));
 
 // ---------------------------------------------------------------- что пришло в ссылке
 
@@ -63,6 +82,7 @@ let brokenLink = '';
 
 function own(codes) {
   for (const code of codes) {
+    if (RETIRED.has(code)) continue;
     ownedCodes.push(code);
     const item = wardrobe.byCode.get(code);
     if (item) owned.add(item.id);
@@ -72,14 +92,14 @@ function own(codes) {
 
 for (const item of wardrobe.items) if (catalogMode || item.starter) owned.add(item.id);
 if (incoming.error || (incoming.link && !linked)) {
-  brokenLink = `Ссылка повреждена (${incoming.error || 'это ссылка на другую страницу'}) - попроси у бота новую: !персонаж`;
+  brokenLink = `Ссылка повреждена (${incoming.error || 'это ссылка на другую страницу'}) - возьми у бота новую`;
 } else if (linked) {
   own(linked.wardrobe);
 } else if (!catalogMode) {
   try {
     own(decodeWardrobe(wardrobeText));
   } catch (error) {
-    brokenLink = `Ссылка повреждена (${error.message}) - попроси у бота новую: !персонаж`;
+    brokenLink = `Ссылка повреждена (${error.message}) - возьми у бота новую`;
   }
 }
 
@@ -154,11 +174,21 @@ let figure = null;
 let figureScale = 1, figureSpeed = 0;
 
 function resize() {
-  const width = stage.clientWidth, height = stage.clientHeight;
+  const width = stage.clientWidth, height = Math.max(1, stage.clientHeight);
   renderer.setSize(width, height, false);
-  camera.aspect = width / Math.max(1, height);
+  camera.aspect = width / height;
+  camera.clearViewOffset();
   // Фигурка целиком в кадре и на телефоне, и на широком экране
-  const distance = camera.aspect < 0.9 ? 8.6 : 7.4;
+  let distance = camera.aspect < 0.9 ? 8.6 : 7.4;
+  const inset = stageInsets(stage);
+  if (inset) {
+    // На телефоне сцена невысокая: фигурка с подиумом подогнана под видимую
+    // часть сцены и опущена под шапку
+    const seen = Math.max(0.3, (height - inset.top - inset.bottom) / height);
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    distance = Math.max(2.65 / (2 * tan * seen), 2.45 / (2 * tan * camera.aspect));
+    camera.setViewOffset(width, height, 0, (inset.bottom - inset.top) / 2, width, height);
+  }
   camera.position.set(0, 2.3, distance);
   camera.lookAt(0, 0.92, 0);
   camera.updateProjectionMatrix();
@@ -221,21 +251,27 @@ addLights(thumbScene);
 const thumbCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
 
 // Какую часть фигурки показывать для вещи каждого слота: y - высота от
-// пола, half - половина кадра, turn - как повернуть фигурку (хвост виден сзади)
+// пола, half - половина кадра, turn - как повернуть фигурку (хвост виден сзади).
+// longTop - вещь почти во весь рост (isLong): длинный верх (платье, кимоно,
+// мантия) виден почти до пола, комбинезон - от обуви до лямок на плечах
 const FRAMES = {
   headwear: { y: 1.65, half: 0.62 },
   head_extra: { y: 1.78, half: 0.66 },
-  ears: { y: 1.68, half: 0.6 },
+  ears: { y: 1.75, half: 0.65 },
   hair: { y: 1.55, half: 0.56 },
   eyes: { y: 1.45, half: 0.34 },
   nose: { y: 1.41, half: 0.34 },
   top: { y: 0.91, half: 0.48 },
+  longTop: { y: 0.74, half: 0.68 },
   bottom: { y: 0.43, half: 0.4 },
   shoes: { y: 0.11, half: 0.3 },
   wings: { y: 1.12, half: 0.98 },
   tail: { y: 0.8, half: 0.62, turn: 2.5 },
 };
-// От чего зависит картинка вещи: если это поменялось - перерисовать
+// От чего зависит картинка вещи: если это поменялось - перерисовать. Обувь -
+// и от верха: подол кимоно и ноги под платьем видны на картинке обуви. Верх
+// - и от низа с обувью: длинный верх их обходит, а нагрудник комбинезона
+// ложится поверх верха. Низ - и от обуви: штаны заправлены в сапоги
 const DEPENDS = {
   headwear: ['skin', 'hair', 'hair_color', 'eyes', 'nose', 'ears', 'head_extra'],
   head_extra: ['skin', 'hair', 'hair_color', 'headwear', 'ears', 'eyes', 'nose'],
@@ -243,19 +279,28 @@ const DEPENDS = {
   hair: ['skin', 'hair_color', 'headwear', 'eyes', 'nose', 'ears', 'head_extra'],
   eyes: ['skin', 'eye_color', 'hair_color', 'nose'],
   nose: ['skin', 'eye_color', 'hair_color', 'eyes'],
-  top: ['skin'],
-  bottom: ['skin', 'top'],
-  shoes: ['skin', 'bottom'],
+  top: ['skin', 'bottom', 'shoes'],
+  bottom: ['skin', 'top', 'shoes'],
+  shoes: ['skin', 'bottom', 'top'],
   wings: ['skin', 'top', 'hair', 'hair_color', 'headwear', 'head_extra', 'ears', 'eyes', 'nose', 'tail'],
   tail: ['skin', 'top', 'bottom', 'wings', 'shoes'],
 };
 const thumbs = new Map();
+const thumbKey = (slotId, item) => [slotId, item ? item.id : '-', ...DEPENDS[slotId].map((s) => look[s])].join('|');
+
+// Образ для картинки вещи. Под платьем низ не виден - на картинках низа
+// вместо платья надет верх по умолчанию, иначе все они были бы одинаковые
+function thumbLook(slotId, item) {
+  const next = { ...look, [slotId]: item ? item.id : null };
+  if (slotId === 'bottom' && hidesBottom(wardrobe.byId.get(next.top))) next.top = wardrobe.defaultLook().top;
+  return next;
+}
 
 function thumbFor(slotId, item) {
-  const frame = FRAMES[slotId];
-  const key = [slotId, item ? item.id : '-', ...DEPENDS[slotId].map((s) => look[s])].join('|');
+  const frame = isLong(item) ? FRAMES.longTop : FRAMES[slotId];
+  const key = thumbKey(slotId, item);
   if (thumbs.has(key)) return thumbs.get(key);
-  const model = buildFigure(wardrobe, { ...look, [slotId]: item ? item.id : null });
+  const model = buildFigure(wardrobe, thumbLook(slotId, item));
   model.rotation.y = frame.turn ?? 0.45;
   thumbScene.add(model);
   thumbCamera.position.set(0, frame.y + 0.5, 6);
@@ -267,6 +312,26 @@ function thumbFor(slotId, item) {
   thumbScene.remove(model);
   thumbs.set(key, url);
   return url;
+}
+
+// Картинки, которых ещё нет, рисуются по одной уже после показа карточек:
+// вкладка открывается сразу, а картинки появляются следом (новую причёску
+// фигурка лепит заметное время). Картинку карточки, которую уже убрали, не рисуем
+const thumbQueue = [];
+
+function thumbInto(img, slotId, item) {
+  const ready = thumbs.get(thumbKey(slotId, item));
+  if (ready) {
+    img.src = ready;
+    return;
+  }
+  if (thumbQueue.push({ img, slotId, item }) === 1) setTimeout(drawQueuedThumb, 0);
+}
+
+function drawQueuedThumb() {
+  const job = thumbQueue.shift();
+  if (job && job.img.isConnected) job.img.src = thumbFor(job.slotId, job.item);
+  if (thumbQueue.length) setTimeout(drawQueuedThumb, 0);
 }
 
 // ---------------------------------------------------------------- гардероб
@@ -299,6 +364,7 @@ function renderSlots() {
       chip.prepend(dot);
     }
     chip.addEventListener('click', () => {
+      setSheet(false);
       currentSlot = slot.id;
       renderSlots();
       renderCards();
@@ -321,7 +387,16 @@ function renderCards() {
   heading.textContent = catalogMode
     ? `${slot.name} · ${list.length}`
     : `${slot.name} · ${list.length} из ${wardrobe.inSlot(slot.id).length}`;
-  shopList.append(heading, cards);
+  shopList.append(heading);
+  // Платье закрывает низ: выбрать его можно, но на фигурке его не видно
+  const top = wardrobe.byId.get(look.top);
+  if (slot.id === 'bottom' && hidesBottom(top)) {
+    const note = document.createElement('p');
+    note.className = 'note';
+    note.textContent = `${top.name} закрывает низ - его будет видно с другим верхом.`;
+    shopList.append(note);
+  }
+  shopList.append(cards);
 }
 
 function makeCard(slot, item) {
@@ -337,9 +412,10 @@ function makeCard(slot, item) {
   } else if (slot.colors) {
     picture = `<span class="swatch"><span style="--sw: ${item.color}"></span></span>`;
   } else {
-    picture = `<img alt="" src="${thumbFor(slot.id, item)}">`;
+    picture = '<img alt="">';
   }
   card.innerHTML = `${picture}<span class="name"></span><span class="meta"><span class="rarity"></span></span>`;
+  if (item && !slot.colors) thumbInto(card.querySelector('img'), slot.id, item);
   card.querySelector('.name').textContent = item ? item.name : slot.emptyName || 'Ничего';
   // В каталоге у вещей NPC вместо редкости - чьи они
   const setName = catalogMode && item && item.set && SETS[item.set];
@@ -375,6 +451,39 @@ function randomLook() {
 }
 
 $('#random').addEventListener('click', randomLook);
+
+// ---------------------------------------------------------------- панель на телефоне
+
+// На телефоне панель с вещами - снизу. Ручка над ней сворачивает список (видно
+// всю сцену) и разворачивает обратно; ручку можно и потянуть пальцем
+const appEl = $('#app');
+const handle = $('#sheet-handle');
+let swipe = null, swipedAt = 0;
+
+function setSheet(collapsed) {
+  appEl.classList.toggle('sheet-collapsed', collapsed);
+  handle.setAttribute('aria-expanded', String(!collapsed));
+  handle.setAttribute('aria-label', collapsed ? 'Развернуть список' : 'Свернуть список');
+}
+
+handle.addEventListener('pointerdown', (event) => {
+  swipe = { y: event.clientY, id: event.pointerId };
+  handle.setPointerCapture(event.pointerId);
+});
+handle.addEventListener('pointerup', (event) => {
+  if (!swipe || swipe.id !== event.pointerId) return;
+  const dy = event.clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dy) < 24) return;
+  setSheet(dy > 0);
+  swipedAt = performance.now();
+});
+handle.addEventListener('pointercancel', () => { swipe = null; });
+handle.addEventListener('click', () => {
+  // Потянули - уже свернули или развернули; просто нажали - переключаем
+  if (performance.now() - swipedAt < 500) return;
+  setSheet(!appEl.classList.contains('sheet-collapsed'));
+});
 
 // Готовые образы NPC (catalog.json → npcLooks) - только в режиме каталога
 function renderTemplates() {
@@ -480,6 +589,7 @@ renderer.setAnimationLoop(() => {
 // ---------------------------------------------------------------- запуск
 
 function setupTexts() {
+  if (TOUCH) $('#hint').textContent = 'Крути фигурку пальцем';
   if (catalogMode) {
     document.title = 'Все вещи персонажа';
     $('#title').textContent = 'Все вещи';
