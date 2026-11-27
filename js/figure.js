@@ -32,15 +32,14 @@ const HEAD_Y = FIGURE.headY + SOLE;
 const R = FIGURE.headR;
 const HEAD_SQUASH = 0.94;   // голова чуть приплюснута сверху
 
-// Головные уборы, под которыми не видно макушки: причёска под ними
-// строится без того, что торчит вверх (шипы, ирокез), а пучок и хвостик
-// собраны ниже, на затылке. Синяя бандана (kerchief) - платок на всю
+// Головные уборы, под которыми не видно макушки. Волосы укладываются под
+// их край; пучок и хвостик собраны ниже, на затылке. Синяя бандана - платок на всю
 // макушку, шляпка-бомба (bomb) - купол на макушке, уши под ней открыты
-const COVERING = new Set(['beanie', 'cowboy', 'tophat', 'beret', 'witch', 'panda_hood', 'kerchief', 'cat_hat', 'bomb']);
+const COVERING = new Set(['cowboy', 'tophat', 'beret', 'witch', 'panda_hood', 'kerchief', 'cat_hat', 'bomb']);
 // Высокие уборы: нимб над ними парит выше (над бомбой - над фитилём)
 const TALL_HATS = new Set(['tophat', 'cowboy', 'crown', 'witch', 'cat_hat', 'bomb']);
-// Украшения на макушке: под ними нет прядей, торчащих вверх (шипы, ирокез),
-// пучок - на затылке, а пышные причёски под ними примяты сверху (HAIR_FIT).
+// Украшения на макушке: высокий пучок собирается на затылке, открытые
+// украшения крепятся к поверхности причёски.
 // Красная бандана (bandana) - лента с узлом спереди на макушке
 const CROWNING = new Set(['crown', 'tiara', 'bow', 'bandana']);
 // Ушки, которые растут из макушки (кошачьи, заячьи). Эльфийские - сбоку,
@@ -48,44 +47,37 @@ const CROWNING = new Set(['crown', 'tiara', 'bow', 'bandana']);
 const TOP_EARS = new Set(['cat', 'rabbit']);
 // Под какими уборами и украшениями (style) ушки прячутся - там, где они
 // прошли бы сквозь убор. Ушки из макушки не видны под шапкой (COVERING), а
-// корона и тиара обхватывают голову как раз там, где они растут. Заячьи
+// с короной и тиарой они сидят чуть ближе к затылку. Заячьи
 // ушки длинные - их корни ещё и там, где рожки. Эльфийские ушки торчат
 // вбок из-под полей шляп, но шапка, капюшон и наушники закрывают уши - тогда
 // видны обычные уши. С бантом и наушниками ушки из макушки уживаются: бант
 // съезжает назад, за них, а дужка наушников - вперёд (buildHeadwear); над
 // заячьими ушками нимб парит выше (buildHeadExtra)
 const EARS_HIDDEN = {
-  cat: new Set([...COVERING, 'crown', 'tiara']),
-  rabbit: new Set([...COVERING, 'crown', 'tiara', 'horns']),
-  elf: new Set(['beanie', 'headphones', 'panda_hood']),
+  cat: COVERING,
+  rabbit: new Set([...COVERING, 'horns']),
+  elf: new Set(['headphones', 'panda_hood']),
 };
 // На сколько наклонена вперёд дужка наушников, когда на макушке ушки
 const EARS_BAND_TILT = 0.38;
-// Пышные причёски, к которым подстраивается то, что на голове: lift -
-// насколько выше сидят корона, тиара и бант, wide - во сколько раз шире
-// наушники, halo - насколько выше парит нимб (если причёску не спрятала
-// шапка), flower - где цветок за ухом [x, y, z]. Ушки поднимаются над
-// пышной причёской сами - см. earLift
+// Ширина наушников, высота нимба и посадка шляпы [ширина, подъём] на объёмных причёсках. Маленькие украшения
+// крепятся к поверхности волос или кожи в месте контакта (headContact).
 const HAIR_FIT = {
-  bob: { wide: 1.1, flower: [0.37, 0.3, 0.25] },
+  bob: { wide: 1.1 },
   spiky: { halo: 0.2 },
   bun: { halo: 0.1 },
-  topbun: { halo: 0.1 },
-  mushroom: { wide: 1.12, flower: [0.39, 0.28, 0.25] },
-  sweep: { wide: 1.1, flower: [0.38, 0.28, 0.24] },
-  flipbob: { wide: 1.1, flower: [0.37, 0.3, 0.25] },
+  mushroom: { wide: 1.12 },
+  flipbob: { wide: 1.1 },
   afropuff: { halo: 0.14 },
-  coils: { lift: { crown: 0.08, tiara: 0.1, bow: 0.05 }, wide: 1.25, flower: [0.41, 0.26, 0.26] },
-  mane: { lift: { crown: 0.15, tiara: 0.2, bow: 0.1 }, wide: 1.45, halo: 0.15, flower: [0.47, 0.3, 0.28] },
-  headband: { lift: { crown: 0.14, tiara: 0.18, bow: 0.09 }, wide: 1.36, halo: 0.12, flower: [0.44, 0.28, 0.27] },
-  afro: { lift: { crown: 0.19, tiara: 0.25, bow: 0.15 }, wide: 1.6, halo: 0.3, flower: [0.52, 0.32, 0.3] },
-  wavy: { wide: 1.12, flower: [0.38, 0.28, 0.25] },
-  wavybangs: { wide: 1.12, flower: [0.38, 0.28, 0.25] },
-  straight: { wide: 1.06, flower: [0.37, 0.28, 0.25] },
-  emo: { wide: 1.06, flower: [0.37, 0.28, 0.25] },
-  halfup: { wide: 1.05, halo: 0.12 },
-  curltop: { lift: { crown: 0.06, tiara: 0.08, bow: 0.05 }, flower: [0.36, 0.3, 0.2] },
-  topknot: { halo: 0.12 },
+  coils: { wide: 1.25, cover: [1.06, 0.035] },
+  // У андерката весь объём сверху: узкий ободок оставляет видимым нижний ряд завитков.
+  curltop: { cover: [1.04, 0.055], bomb: [1, 0.125] },
+  headband: { wide: 1.36, halo: 0.12, cover: [1.13, 0.085] },
+  afro: { wide: 1.6, halo: 0.3, cover: [1.27, 0.19] },
+  wavy: { wide: 1.12 },
+  wavybangs: { wide: 1.12 },
+  straight: { wide: 1.06 },
+  emo: { wide: 1.06 },
 };
 // Шляпка с ушками: середина толщины полей - на высоте y, тулья - купол
 // радиусом crown и высотой height, поля толщиной thick - до wide, по краю -
@@ -98,7 +90,8 @@ const CAT_HAT = { y: 0.19, crown: 0.365, height: 0.31, wide: 0.68, thick: 0.032,
 const BOMB = { y: 0.1, radius: R * 1.1, squash: 1.06 };
 
 // Как головной убор прячет волосы, чтобы они не проходили сквозь него.
-// brim - шляпа с полями: всё, что выше низа полей, прижимается под поля;
+// brim - высота внутри полей; opening - радиус, в котором прячется верх
+// причёски. Под полями пряди плавно расправляются до исходной ширины.
 // droop - поля к краю опускаются: [откуда (расстояние от оси), докуда,
 // на сколько], волосы там прижаты ниже (brimDrop).
 // dome - шапка: волосы выше from не выходят из купола [центр по y, радиус,
@@ -108,16 +101,39 @@ const BOMB = { y: 0.1, radius: R * 1.1, squash: 1.06 };
 // красной банданы: где она лежит на волосах, они прижаты под неё. Как высоко
 // она лежит, зависит от причёски - правило для причёски считает bandFit
 const HAT_TUCK = {
-  cowboy: { brim: 0.178 },
-  tophat: { brim: 0.238 },
-  witch: { brim: 0.22 },
-  beanie: { dome: [0.02, R * 1.1, 0.95], from: -0.03 },
+  cowboy: { brim: 0.19, opening: 0.52 },
+  tophat: { brim: 0.25, opening: 0.417 },
+  witch: { brim: 0.235, opening: 0.53 },
+  beret: { brim: -0.036, opening: 0.35 },
   panda_hood: { hood: true },
   kerchief: { kerchief: true },
   bandana: { band: true },
-  cat_hat: { brim: CAT_HAT.y - CAT_HAT.thick / 2 - 0.004, droop: [CAT_HAT.droopFrom, CAT_HAT.wide, CAT_HAT.droop + CAT_HAT.rim] },
+  cat_hat: { brim: CAT_HAT.y - 0.008, opening: 0.53, droop: [CAT_HAT.droopFrom, CAT_HAT.wide, CAT_HAT.droop] },
   bomb: { dome: [BOMB.y, BOMB.radius - 0.014, BOMB.squash], from: BOMB.y - 0.025 },
 };
+// У причёсок с длинной чёлкой оставляем больше места под передним краем.
+const LOW_FRINGE = new Set(['long', 'ponytail', 'bob', 'bubblebraid', 'flipbob', 'sidelock', 'wavybangs', 'undercut', 'emo']);
+function seatCover(hat, style, hair) {
+  if (LOW_FRINGE.has(hair)) {
+    // Сдвигаем передний край над линией чёлки. Вместе с тканью поднимается
+    // и граница, до которой волосы убраны под убор.
+    hat.rotation.x = ({ bomb: -0.26, panda_hood: -0.18, cat_hat: -0.11 })[style] || 0;
+  }
+  if (style === 'panda_hood') return;
+  if (style === 'kerchief' && (hair === 'bald' || hair === 'mohawk')) {
+    hat.scale.set(0.90, 0.89, 0.89);
+    hat.position.set(0, -0.01, 0.01);
+    return;
+  }
+  const fit = HAIR_FIT[hair];
+  const [width, lift] = fit?.[style] || fit?.cover || [1, 0];
+  hat.scale.set(width, 1, width);
+  hat.position.y = lift;
+  if (style === 'beret') {
+    hat.position.set(0.027, R * 0.66 + lift, -0.015);
+    hat.rotation.set(-0.10, 0, -0.19);
+  }
+}
 // Насколько поля шляпы опустились на расстоянии r от оси (droop)
 function brimDrop(droop, r) {
   if (!droop) return 0;
@@ -625,9 +641,8 @@ const FACE_THETA0 = 0.28 * Math.PI;
 const FACE_THETA = 0.52 * Math.PI;
 const FACE_W = 512, FACE_H = 440;
 const EYE_X = 92, EYE_Y = 210;
-// Вещи из слота «Глаза», которые надеваются поверх: очки и повязка. Самих
-// глаз под ними не видно - лицо рисуется без них (брови и румянец остаются),
-// а вещь строит buildEyewear. Моргать таким незачем
+// Вещи из слота «Глаза», которые buildEyewear надевает поверх лица.
+// За пиксельными очками сбоку видны обычные глаза.
 const EYEWEAR = new Set(['blindfold', 'shades']);
 
 function darker(color, k = 0.55) {
@@ -636,7 +651,7 @@ function darker(color, k = 0.55) {
 
 function drawEye(ctx, x, y, style, color, side) {
   if (style === 'none') return;   // манекен без лица
-  if (EYEWEAR.has(style)) return; // глаза под очками или повязкой не видны (buildEyewear)
+  if (style === 'blindfold') return;
   const ink = '#2a1c1a';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -1096,10 +1111,7 @@ function eyesGlowTexture(eyes) {
 
 // ------------------------------------------------------------------ части тела
 
-// Высокая обувь: до какой высоты закрывает ногу. Штаны в неё заправлены -
-// штанины кончаются внутри голенища, а голенище обходит их с запасом.
-// Шорты не заправлены: голенище облегает голую ногу и кончается под краем
-// шорт (см. shaftOf)
+// Высота голенища постоянна. Край штанины подгоняется под обувь (tuckIntoBoot).
 const SHAFT = { knee_boots: 0.63, combat: 0.53, uggs: 0.47, boots: 0.41, witch_boots: 0.39, royal_boots: 0.55 };
 // Длинные штаны до самой обуви - джинсы, спортивки, карго и другие из
 // LONG_PANTS: гольфы под ними не видны (и не проступают сквозь штанины)
@@ -1134,6 +1146,23 @@ function bareLegs(g, material, top = 0.71, bottom = 0.25) {
   for (const s of [-1, 1]) box(g, 0.14, top - bottom, 0.16, material, s * 0.11, (top + bottom) / 2, 0, 0.05);
 }
 
+// Юбка облегает округлую талию, складки раскрываются только к подолу.
+// Отворот у верхнего края уходит под туловище и закрывает стык при взгляде сверху.
+function skirtPanel(g, cloth, y0, y1, a0, a1, b0, b1, { folds = 0, depth = 0, waist = false } = {}) {
+  const key = `skirt|${[y0, y1, a0, a1, b0, b1, folds, depth, waist].join('|')}`;
+  const geometry = shell(key, (u, v) => {
+    const t = u * 2 * Math.PI;
+    const fold = 1 + depth * Math.cos(t * folds) * (waist ? v : 0.7 + 0.3 * v);
+    return [t, mix(y0, y1, v), mix(a0, a1, v) * fold, mix(b0, b1, v) * fold];
+  }, { nu: Math.max(48, folds * 6), nv: 8, n: 3.1 });
+  place(g, geometry, cloth);
+  if (waist) {
+    place(g, shell(`facing|${key}`, (u, v) =>
+      [u * 2 * Math.PI, mix(y0 - 0.005, y0, v), mix(0.16, a0, v), mix(0.105, b0, v)],
+    { nu: Math.max(48, folds * 6), nv: 1, n: 3.1 }), cloth);
+  }
+}
+
 // Штанина от top до bottom. В высокой обуви она кончается внутри голенища:
 // low - ниже этого не строится
 function leg(g, w, top, bottom, d, material, x, r, low = 0) {
@@ -1149,18 +1178,15 @@ function belt(g, material, buckle, y = 0.8, width = 0.47) {
 }
 
 const BOTTOMS = {
-  // Клетчатая юбка в складку, гольфы и ремень с цепочкой
+  // Клетчатая юбка в складку, гольфы и ремень с пряжкой
   plaid(g, item, skin) {
     bareLegs(g, mat(skin));
     for (const s of [-1, 1]) box(g, 0.15, 0.2, 0.17, mat(item.accent || '#1e1b22', { rough: 0.9 }), s * 0.11, 0.37, 0, 0.05);
-    const skirt = place(g, pleatedGeometry(0.245, 0.34, 0.3, 12, 0.06), tartanCloth(item.color, item.accent || '#1e1b22'), 0, 0.64, 0);
-    skirt.material.side = THREE.DoubleSide;
-    const metal = mat('#c7c9cf', { metal: 0.7, rough: 0.25 });
-    belt(g, mat('#1a181d', { rough: 0.5 }), metal, 0.79, 0.5);
-    for (let i = 0; i < 5; i++) {
-      const link = torus(g, 0.018, 0.005, metal, 0.12 + i * 0.03, 0.73 - Math.sin((i / 4) * Math.PI) * 0.05, 0.19);
-      link.rotation.y = i % 2 ? Math.PI / 2 : 0;
-    }
+    const cloth = tartanCloth(item.color, item.accent || '#1e1b22');
+    cloth.side = THREE.DoubleSide;
+    skirtPanel(g, cloth, 0.81, 0.49, 0.218, 0.34, 0.145, 0.27, { folds: 12, depth: 0.06 });
+    skirtPanel(g, twoSided('#1a181d', 0.5), 0.85, 0.806, 0.211, 0.226, 0.14, 0.153, { waist: true });
+    box(g, 0.059, 0.035, 0.012, mat('#c7c9cf', { metal: 0.7, rough: 0.25 }), 0, 0.824, 0.149, 0.005);
   },
 
   // Кожаная юбка-карандаш до колена: узкая, блестит
@@ -1179,13 +1205,13 @@ const BOTTOMS = {
     bareLegs(g, mat(item.accent || '#2c2933', { rough: 0.5 }));
     const cloth = twoSided(item.color, 0.8);
     const lace = twoSided(shade(item.color, 1.22), 0.9);
-    const tiers = [[0.24, 0.31, 0.15, 0.755], [0.29, 0.37, 0.14, 0.635], [0.34, 0.43, 0.14, 0.52]];
-    for (const [top, bottom, height, y] of tiers) {
-      place(g, pleatedGeometry(top, bottom, height, 10, 0.07, true), cloth, 0, y, 0);
-      place(g, pleatedGeometry(bottom, bottom + 0.012, 0.025, 10, 0.07, true), lace, 0, y - height / 2 - 0.01, 0);
+    const tiers = [[0.85, 0.707, 0.212, 0.31, 0.14, 0.235],
+      [0.716, 0.586, 0.29, 0.37, 0.212, 0.285], [0.596, 0.462, 0.35, 0.43, 0.264, 0.34]];
+    for (const [y0, y1, a0, a1, b0, b1] of tiers) {
+      skirtPanel(g, cloth, y0, y1, a0, a1, b0, b1, { folds: 10, depth: 0.055, waist: y0 === tiers[0][0] });
+      skirtPanel(g, lace, y1, y1 - 0.021, a1, a1 + 0.01, b1, b1 + 0.009, { folds: 10, depth: 0.055 });
     }
-    belt(g, mat(shade(item.color, 0.7), { rough: 0.5 }), null, 0.8, 0.5);
-    neckBow(g, mat(shade(item.color, 0.7), { rough: 0.5 }), { y: 0.8, z: 0.17, size: 0.8 });
+    neckBow(g, mat(shade(item.color, 0.7), { rough: 0.5 }), { y: 0.816, z: 0.166, size: 0.72 });
   },
 
   // Брюки карго: широкие, с накладными карманами на бёдрах и манжетами.
@@ -1209,9 +1235,8 @@ const BOTTOMS = {
   // Длинная юбка в мелкую складку - до щиколоток
   pleated(g, item, skin) {
     bareLegs(g, mat(skin), 0.4);
-    const skirt = place(g, pleatedGeometry(0.245, 0.33, 0.48, 16, 0.045), twoSided(item.color, 0.75), 0, 0.575, 0);
-    skirt.castShadow = true;
-    belt(g, mat(shade(item.color, 0.7), { rough: 0.6 }), null, 0.8, 0.5);
+    skirtPanel(g, twoSided(item.color, 0.75), 0.85, 0.335, 0.212, 0.33, 0.14, 0.263,
+      { folds: 16, depth: 0.045, waist: true });
   },
 
   // Пионерские шорты: широкие, почти до колен, со стрелками; кожаный ремень
@@ -1266,7 +1291,7 @@ function buildBottom(g, item, skin, shoes = null, tail = null) {
     }
   }
   if (style === 'skirt') {
-    cylinder(g, 0.25, 0.36, 0.34, mat(color), 0, 0.64, 0, 28);
+    skirtPanel(g, twoSided(color), 0.85, 0.47, 0.212, 0.36, 0.14, 0.285, { waist: true });
   } else if (style === 'bare') {
     box(g, 0.42, 0.14, 0.27, mat(skin, { rough: 0.35 }), 0, 0.78, 0, 0.06);
   } else {
@@ -1456,39 +1481,12 @@ const TOPS = {
     buildArms(g, knit, skin, 'long', { cuff: mat(shade(item.color, 0.88), { rough: 0.95 }) });
   },
 
-  // Жилет с карманами поверх футболки: лямки через плечи, четыре кармана
-  utility(g, item, skin) {
-    const tee = mat(item.accent);
-    const vest = mat(item.color, { rough: 0.8 });
-    const dark = mat(shade(item.color, 0.7));
-    box(g, 0.44, 0.48, 0.28, tee, 0, 1.0, 0, 0.1);
-    box(g, 0.47, 0.4, 0.31, vest, 0, 0.97, 0, 0.06);
-    vNeck(g, tee, 1.17, 1.02, 0.15, 0.157);
-    for (const s of [-1, 1]) {
-      box(g, 0.075, 0.06, 0.32, vest, s * 0.135, 1.2, 0, 0.02);   // лямка через плечо
-      box(g, 0.1, 0.07, 0.02, vest, s * 0.115, 1.05, 0.162, 0.008);
-      box(g, 0.1, 0.02, 0.022, dark, s * 0.115, 1.085, 0.163, 0.005);
-      box(g, 0.13, 0.11, 0.024, vest, s * 0.12, 0.86, 0.163, 0.01);
-      box(g, 0.13, 0.025, 0.026, dark, s * 0.12, 0.915, 0.164, 0.006);
-    }
-    box(g, 0.012, 0.36, 0.01, mat('#a7a9b0', { metal: 0.5, rough: 0.35 }), 0, 0.92, 0.161, 0.003);
-    buildArms(g, item.accent, skin, 'short');
-  },
-
-  // Тренч: длинный, до колен, двубортный, с поясом и погонами. Полы - полотно
-  // вокруг ног (как у кимоно): над пышной юбкой и голенищами они расходятся
-  // шире (roomy) - юбка не протыкает тренч насквозь
-  trench(g, item, skin, below) {
+  // Двубортный тренч: прямые застёгнутые полы от пояса до колен.
+  trench(g, item, skin) {
     const cloth = mat(item.color, { rough: 0.8 });
     const dark = mat(item.accent || shade(item.color, 0.7));
     box(g, 0.48, 0.5, 0.32, cloth, 0, 1.0, 0, 0.07);
-    // Полы начинаются внутри туловища (верхний ряд не раздаётся - щели нет)
-    // и расходятся книзу, до колен
-    const n = 5;
-    const base = rowsFrom([[1.0, 0.24, 0.16], [0.9, 0.272, 0.183], [0.35, 0.28, 0.19]], 13);
-    const rows = roomy(base, below(), n);
-    rows[0] = base[0];
-    const key = rowsKey(rows);
+    const { rows, n } = COAT_CUTS.trench;
     const at = (u, v) => [u * Math.PI * 2, ...rowAt(rows, v)];
     // Точка на полах спереди: x и высота y, над тканью на lift
     const front = (x, y, lift) => {
@@ -1500,13 +1498,13 @@ const TOPS = {
       const [x, z] = girth((i / 64) * Math.PI * 2, a + lift, b + lift, n);
       return [x, y, z];
     });
-    place(g, shell(`trench|${key}`, at, { nu: 64, nv: 13, n }), twoSided(item.color, 0.8));
-    piping(g, `trench-hem|${key}`, ring(0.35, 0), 0.01, cloth, true);
-    piping(g, `trench-seam|${key}`, [0.82, 0.6, 0.37].map((y) => front(0.03, y, 0.004)), 0.006, dark);   // где полы сходятся
+    place(g, shell('trench', at, { nu: 64, nv: 13, n }), twoSided(item.color, 0.8));
+    piping(g, 'trench-hem', ring(0.35, 0), 0.01, cloth, true);
+    piping(g, 'trench-seam', [0.82, 0.6, 0.37].map((y) => front(0.03, y, 0.004)), 0.006, dark);   // где полы сходятся
     // Пояс - по полам, с пряжкой
     const [, beltA, beltB] = rowAt(rows, (1.0 - 0.86) / 0.65);
-    place(g, shell(`trench-belt|${key}`, (u, v) => [u * Math.PI * 2, mix(0.89, 0.83, v), beltA + 0.01, beltB + 0.01], { nu: 64, nv: 1, n }), dark);
-    for (const y of [0.89, 0.83]) piping(g, `trench-belt-${y}|${key}`, ring(y, 0.007), 0.006, dark, true);
+    place(g, shell('trench-belt', (u, v) => [u * Math.PI * 2, mix(0.89, 0.83, v), beltA + 0.01, beltB + 0.01], { nu: 64, nv: 1, n }), dark);
+    for (const y of [0.89, 0.83]) piping(g, `trench-belt-${y}`, ring(y, 0.007), 0.006, dark, true);
     box(g, 0.06, 0.05, 0.02, mat('#c9a253', { metal: 0.55, rough: 0.35 }), 0.06, 0.86, front(0.06, 0.86, 0.012)[2], 0.006);
     vNeck(g, mat('#f2eee6'), 1.235, 1.04, 0.15, 0.162);
     lapels(g, cloth, 1.235, 1.04, 0.15, 0.162, 0.06);
@@ -1517,7 +1515,7 @@ const TOPS = {
     buildArms(g, cloth, skin, 'long', { cuff: dark });
   },
 
-  // Рубашка-батик: тёмная, в золотых завитках, с воротником и планкой
+  // Рубашка с узором: тёмная, в золотых завитках, с воротником и планкой
   batik(g, item, skin) {
     const cloth = batikCloth(item.color, item.accent);
     box(g, 0.46, 0.48, 0.3, cloth, 0, 1.0, 0, 0.08);
@@ -1702,8 +1700,7 @@ const TOPS = {
 // Вещи сложнее коробок (платья, накидки, кимоно) шьются из «полотен» -
 // гладких поверхностей по сетке. Полотно вокруг тела в каждом ряду имеет
 // сечение girth - скруглённый прямоугольник, как у туловища. Длинный верх
-// (кимоно, хаори, мантия) раздаётся там, где ниже надето что-то широкое
-// (юбка, голенища), - так ничего не протыкает полы (roomy)
+// сохраняет свою выкройку при смене обуви и низа.
 
 const signPow = (v, e) => Math.sign(v) * Math.abs(v) ** e;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -1796,60 +1793,28 @@ function rowAt(rows, v) {
   return rows[j].map((value, i) => mix(value, rows[j + 1][i], f - j));
 }
 
-// Ключ формы по рядам: раздавшееся полотно запоминается отдельно
-const rowsKey = (rows) => rows.map(([, a, b]) => `${a.toFixed(3)}/${b.toFixed(3)}`).join(',');
+// Фиксированные выкройки длинной одежды. Юбка или штаны под полами
+// укладываются внутрь того же сечения (см. fitUnderCoat).
+const COAT_CUTS = {
+  trench: { n: 5, rows: rowsFrom([[1.0, 0.24, 0.16], [0.9, 0.272, 0.183], [0.35, 0.298, 0.205]], 13) },
+  haori: { n: 3, rows: rowsFrom([[1.25, 0.236, 0.158], [1.13, 0.268, 0.184], [0.55, 0.283, 0.2]], 14) },
+  mantle: { n: 3.4, rows: rowsFrom([[1.25, 0.205, 0.136], [1.16, 0.235, 0.157],
+    [0.845, 0.228, 0.152], [0.815, 0.238, 0.159], [0.71, 0.282, 0.2]], 24) },
+};
 
-// Точки частей фигурки (обувь, низ) в координатах тела: [x, y, z] - все
-// вершины, а на длинных рёбрах ещё и точки через каждые 0.02 по высоте. У
-// юбки в складку треугольники крупные: по одним вершинам полотно над ней
-// раздалось бы не везде, и складки торчали бы между рядами вершин
-function pointsOf(...groups) {
-  const out = [];
-  const a = new THREE.Vector3(), b = new THREE.Vector3();
-  for (const group of groups) {
-    group.parent.updateMatrixWorld(true);
-    const back = group.parent.matrixWorld.clone().invert();
-    group.traverse((mesh) => {
-      if (!mesh.isMesh) return;
-      const matrix = back.clone().multiply(mesh.matrixWorld);
-      const position = mesh.geometry.getAttribute('position'), index = mesh.geometry.index;
-      const at = (n, v) => v.fromBufferAttribute(position, index ? index.getX(n) : n).applyMatrix4(matrix);
-      for (let i = 0; i < position.count; i++) {
-        a.fromBufferAttribute(position, i).applyMatrix4(matrix);
-        out.push([a.x, a.y, a.z]);
-      }
-      const corners = index ? index.count : position.count;
-      for (let t = 0; t + 2 < corners; t += 3) {
-        for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) {
-          at(t + i, a);
-          at(t + j, b);
-          const steps = Math.floor(Math.abs(a.y - b.y) / 0.02);
-          for (let k = 1; k < steps; k++) out.push([mix(a.x, b.x, k / steps), mix(a.y, b.y, k / steps), mix(a.z, b.z, k / steps)]);
-        }
-      }
-    });
-  }
-  return out;
-}
-
-// Ряды полотна (сечение girth с показателем n), раздвинутые так, чтобы
-// точки pts - что надето ниже - оказались внутри с запасом. Раздаются ряды
-// не выше from. Ниже места, где пришлось раздаться, полотно уже не
-// сужается, а выше - расходится плавно
-function roomy(rows, pts, n, from = Infinity) {
-  if (!pts || !pts.length) return rows;
-  const k = rows.map(([y, a, b]) => {
-    if (y > from) return 1;
-    let need = 1;
-    for (const [px, py, pz] of pts) {
-      if (Math.abs(py - y) > 0.04) continue;
-      need = Math.max(need, ((Math.abs(px) / a) ** n + (Math.abs(pz) / b) ** n) ** (1 / n));
-    }
-    return need > 1 ? need * 1.035 : 1;
-  });
-  for (let j = 1; j < k.length; j++) if (rows[j][0] <= from) k[j] = Math.max(k[j], k[j - 1]);
-  for (let j = k.length - 2; j >= 0; j--) k[j] = Math.max(k[j], 1 + (k[j + 1] - 1) * 0.5);
-  return rows.map(([y, a, b], j) => [y, a * k[j], b * k[j]]);
+// Выше подола применяем посадку по выкройке, ниже плавно отпускаем ткань.
+function fitUnderCoat(p, cut) {
+  const { rows, n } = cut;
+  const hem = rows[rows.length - 1][0];
+  if (p.y < hem - 0.2 || p.y > rows[0][0]) return false;
+  const depth = (rows[0][0] - p.y) / (rows[0][0] - hem);
+  const [, a, b] = rowAt(rows, depth);
+  const radius = (Math.abs(p.x / (a - 0.012)) ** n + Math.abs(p.z / (b - 0.012)) ** n) ** (1 / n);
+  if (radius <= 1) return false;
+  const scale = mix(1 / radius, 1, smoothStep(hem - 0.04, hem - 0.2, p.y));
+  p.x *= scale;
+  p.z *= scale;
+  return true;
 }
 
 // Трубка вдоль кривой толщиной radiusAt(t) (t от 0 до 1 вдоль неё): кант,
@@ -2068,7 +2033,7 @@ function windbreakerCloth(color, accent, trim) {
     ctx.fillStyle = '#f7f3ea';
     ctx.font = 'italic 900 11px "Arial Black", Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('LENIVKA', 288, 58);
+    ctx.fillText('LENIVKA', 298, 44);
   }, { rough: 0.45, metal: 0.04, side: THREE.FrontSide });
 }
 
@@ -2086,7 +2051,7 @@ function windbreakerSleeve(color, accent, trim) {
   }, 0.45);
 }
 
-// Ткань кимоно: по синему полю белые ветки с цветами, бутонами и
+// Ткань кимоно: по основному цвету белые ветки с цветами, бутонами и
 // листиками, кое-где - лепестки. Рисунок без швов: то, что вылезло за
 // край холста, продолжается с другой стороны
 function kimonoCloth(color, accent, repeat) {
@@ -2255,21 +2220,24 @@ function hoodPoint(theta, polar, lift = 0) {
     cz + (rz + lift) * Math.sin(polar) * Math.cos(theta)];
 }
 
-// Нижний край капюшона - без выреза для лица: у лица - на уровне подбородка
-function hoodBottom(theta) {
-  return Math.PI * (0.74 + 0.07 * smoothStep(1.7, 2.8, Math.abs(theta)));
-}
-
-// Волосы под капюшоном и в вырезе у лица (выше нижнего края, с запасом)
-// прижаты внутрь HOOD.inner: пышная причёска не торчит ни сквозь капюшон,
-// ни из выреза. Ниже края волосы видны как есть
-function tuckUnderHood(p) {
-  const [cx, cy, cz] = HOOD.center, [rx, ry, rz] = HOOD.inner;
-  const x = (p.x - cx) / rx, y = (p.y - cy) / ry, z = (p.z - cz) / rz;
-  const d = Math.hypot(x, y, z);
-  if (d <= 1) return false;
-  if (Math.acos(Math.max(-1, Math.min(1, y / d))) > hoodBottom(Math.atan2(x, z)) + 0.1) return false;
-  p.set(cx + (x / d) * rx, cy + (y / d) * ry, cz + (z / d) * rz);
+// Горизонтальные сечения капюшона и платка. Прядь выходит из-под настоящего
+// края ткани и плавно расправляется ниже. Сохраняем высоту концов, иначе
+// длинные волосы заламываются и задираются до подбородка.
+function tuckUnderCloth(p, cloth, edge, width) {
+  const [cx, cy, cz] = cloth.center, [rx, ry, rz] = cloth.inner;
+  const x = (p.x - cx) / rx, z = (p.z - cz) / rz;
+  const polar = edge(Math.atan2(x, z));
+  const height = (p.y - cy) / ry;
+  const y = height <= 0.8 ? height : 0.8 + 0.19 * (1 - Math.exp((0.8 - height) / 0.19));
+  const below = Math.cos(polar) - y;
+  let limit = below <= 0 ? Math.sqrt(Math.max(0, 1 - y * y))
+    : Math.sin(polar) + below * (polar < Math.PI / 2 ? 1.5 : 0.65) + below * below * 0.8;
+  // На затылке край ниже экватора. Прядь до выхода из тени края остаётся
+  // внутри касающегося его конуса; её длина при укладке не меняется.
+  if (below > 0 && polar > Math.PI / 2) limit = Math.min(limit, y * Math.tan(polar));
+  const k = tuckedRadius(Math.hypot(x, z), limit, 0.09, width / Math.min(rx, rz));
+  if (k === 1 && y === height) return false;
+  p.set(cx + x * k * rx, cy + y * ry, cz + z * k * rz);
   return true;
 }
 
@@ -2334,7 +2302,7 @@ function pandaHood(head, item) {
 // пола и загибается кончиком вбок
 function pandaTail(g, color, dark) {
   const tail = new THREE.Group();
-  tail.position.set(0, 0.62, -0.165);
+  tail.position.set(0, 0.724, -0.13);
   g.add(tail);
   const fur = new THREE.Color(color), ring = new THREE.Color(dark);
   const points = [[0, 0, 0], [0.01, -0.06, -0.11], [0.04, -0.17, -0.2], [0.09, -0.3, -0.24], [0.16, -0.385, -0.2], [0.23, -0.395, -0.11], [0.27, -0.34, -0.03]];
@@ -2348,7 +2316,7 @@ function pandaTail(g, color, dark) {
 Object.assign(TOPS, {
   // Олимпийка из 90-х: просторная нейлоновая куртка, по груди и спине -
   // шеврон бирюзовой, белой и коралловой полос (они же на рукавах),
-  // воротник-стойка, белая молния, косые карманы, резинка по низу и на
+  // воротник-стойка, белая молния, резинка по низу и на
   // манжетах
   windbreaker(g, item, skin) {
     const accent = item.accent || '#1fb5b0', trim = item.trim || '#ff6f5e';
@@ -2361,10 +2329,6 @@ Object.assign(TOPS, {
     box(g, 0.022, 0.5, 0.012, zip, 0, 1.03, 0.176, 0.004);
     box(g, 0.03, 0.04, 0.016, mat('#d9dade', { metal: 0.6, rough: 0.3 }), 0, 1.215, 0.18, 0.005);
     box(g, 0.014, 0.055, 0.008, zip, 0, 1.17, 0.19, 0.003);
-    for (const s of [-1, 1]) {
-      const pocket = box(g, 0.012, 0.12, 0.008, mat(shade(item.color, 0.62)), s * 0.12, 0.9, 0.176, 0.003);
-      pocket.rotation.z = s * 0.42;
-    }
     buildArms(g, windbreakerSleeve(item.color, accent, trim), skin, 'long', { cuff: rib, fat: true });
   },
 
@@ -2432,32 +2396,34 @@ Object.assign(TOPS, {
   // Королевская мантия к короне: алый бархатный плащ до пола с горностаевой
   // оторочкой и пелериной, золотая цепь с медальоном. Под ней - синий
   // камзол с золотой планкой, поясом и баской, кружево на манжетах
-  mantle(g, item, skin, below) {
+  mantle(g, item, skin) {
     const red = item.color || '#a3162b', blue = item.accent || '#25408f';
     const gold = mat(item.trim || '#e6bd52', { metal: 0.6, rough: 0.3 });
     const tunic = mat(blue, { rough: 0.6 });
-    box(g, 0.47, 0.49, 0.31, tunic, 0, 1.005, 0, 0.1);
+    const { rows: tunicRows, n } = COAT_CUTS.mantle;
+    const tunicAt = (u, v) => [u * Math.PI * 2, ...rowAt(tunicRows, v)];
+    place(g, shell('mantle-tunic', tunicAt, { nu: 64, nv: 24, n }), twoSided(blue, 0.6));
     box(g, 0.05, 0.2, 0.012, gold, 0, 0.94, 0.157, 0.004);
     buttons(g, gold, [0.88, 0.94, 1.0], 0.166, 0, 0.013);
-    // Баска: короткая юбочка камзола - над широкой юбкой расходится шире
-    const peplum = roomy(rowsFrom([[0.83, 0.244, 0.164], [0.71, 0.282, 0.2]], 4), below(), 2.6, 0.84);
-    const peplumAt = (u, v) => [u * Math.PI * 2, ...rowAt(peplum, v)];
-    const peplumKey = rowsKey(peplum);
-    place(g, shell(`mantle-peplum|${peplumKey}`, peplumAt, { nu: 48, nv: 4 }), twoSided(blue, 0.6));
     const hemOf = (at, v, count, lift = 0, n = 2.6) => [...Array(count).keys()].map((i) => {
       const [t, y, a, b] = at(i / count, v);
       const [x, z] = girth(t, a + lift, b + lift, n);
       return [x, y, z];
     });
-    piping(g, `mantle-peplum-hem|${peplumKey}`, hemOf(peplumAt, 1, 48), 0.012, gold, true);
-    place(g, shell('mantle-belt', (u, v) => [u * Math.PI * 2, mix(0.865, 0.815, v), 0.247, 0.168], { nu: 40, nv: 1 }), gold);
-    const buckle = box(g, 0.085, 0.07, 0.02, gold, 0, 0.84, 0.172, 0.012);
-    buckle.castShadow = false;
-    sphere(g, 0.018, mat('#d1263c', { rough: 0.2, metal: 0.1 }), 0, 0.84, 0.184, 8);
+    piping(g, 'mantle-peplum-hem', hemOf(tunicAt, 1, 64, 0, n), 0.012, gold, true);
+    const beltAt = (u, v) => {
+      const y = mix(0.865, 0.815, v);
+      const [, a, b] = rowAt(tunicRows, (1.25 - y) / (1.25 - 0.71));
+      return [u * Math.PI * 2, y, a + 0.006, b + 0.006];
+    };
+    place(g, shell('mantle-belt', beltAt, { nu: 64, nv: 3, n }), gold);
+    const buckleZ = beltAt(0.5, 0.5)[3] + 0.009;
+    box(g, 0.085, 0.07, 0.02, gold, 0, 0.84, buckleZ, 0.012).castShadow = false;
+    sphere(g, 0.018, mat('#d1263c', { rough: 0.2, metal: 0.1 }), 0, 0.84, buckleZ + 0.012, 8);
     // Плащ: от плеч до пола, спереди открыт; сверху - за руками, внизу -
     // расходится и чуть волочится сзади; складки к подолу глубже
-    const capeRows = roomy(rowsFrom([[1.16, 0.405, 0.25], [0.9, 0.465, 0.33], [0.5, 0.505, 0.42], [0.172, 0.53, 0.47]], 14), below(), 2.5, 0.85);
-    const capeKey = rowsKey(capeRows);
+    const capeRows = rowsFrom([[1.16, 0.386, 0.224], [1.0, 0.446, 0.254],
+      [0.9, 0.465, 0.33], [0.5, 0.505, 0.42], [0.172, 0.53, 0.47]], 20);
     const capeAt = (u, v) => {
       const d = mix(1.78, 1.22, v ** 1.1);
       const t = Math.PI + d + u * (Math.PI * 2 - 2 * d);
@@ -2466,7 +2432,7 @@ Object.assign(TOPS, {
       const [x, z] = girth(t, a * k, b * k, 2.5);
       return [x, y, z - 0.09 * v];
     };
-    const cape = surface(`mantle-cape|${capeKey}`, 40, 28, capeAt);
+    const cape = surface('mantle-cape', 40, 28, capeAt);
     place(g, cape, sided(red, THREE.FrontSide, 0.62));
     place(g, cape, sided(shade(red, 0.55), THREE.BackSide, 0.75));
     // Горностаевая оторочка: по краям плаща и по подолу
@@ -2474,7 +2440,7 @@ Object.assign(TOPS, {
     for (let i = 0; i <= 10; i++) edge.push(capeAt(0, mix(0.14, 1, i / 10)));
     for (let i = 1; i < 20; i++) edge.push(capeAt(i / 20, 1));
     for (let i = 10; i >= 0; i--) edge.push(capeAt(1, mix(0.14, 1, i / 10)));
-    place(g, cached(`mantle-ermine|${capeKey}`, () => tubeAlong(edge, () => 0.034, { segments: 180, radial: 12 })), ermineCloth([1, 34]));
+    place(g, cached('mantle-ermine', () => tubeAlong(edge, () => 0.034, { segments: 180, radial: 12 })), ermineCloth([1, 34]));
     // Горностаевая пелерина на плечах
     const capeletRows = rowsFrom([[1.278, 0.16, 0.14], [1.24, 0.33, 0.215], [1.19, 0.408, 0.257], [1.1, 0.452, 0.283], [1.0, 0.48, 0.302]], 10);
     const capeletAt = (u, v) => [u * Math.PI * 2, ...rowAt(capeletRows, v)];
@@ -2532,14 +2498,12 @@ Object.assign(TOPS, {
   // широкими рукавами до середины предплечья. Ткань перетекает от белых плеч
   // к синему подолу; вдоль пол и вокруг шеи - воротник-полоса. Под ней -
   // чёрная футболка (trim)
-  haori(g, item, skin, below) {
+  haori(g, item, skin) {
     const colorAt = haoriTint(item);
     const key = `${item.color}|${item.accent}`;
     const paint = vertexMat(0.82, true);
     box(g, 0.44, 0.48, 0.28, mat(item.trim || '#17171b', { rough: 0.85 }), 0, 1.0, 0, 0.1);
-    const n = 3;
-    const rows = roomy(rowsFrom([[1.25, 0.236, 0.158], [1.13, 0.268, 0.184], [0.55, 0.276, 0.19]], 14), below(), n, 0.86);
-    const rowKey = rowsKey(rows);
+    const { rows, n } = COAT_CUTS.haori;
     // Полы: у шеи их края у её боков, ниже - на ширине x = ±edge
     const edgeAt = (v) => mix(0.115, 0.078, smoothStep(0, 0.2, v));
     const at = (u, v) => {
@@ -2552,18 +2516,18 @@ Object.assign(TOPS, {
       const [x, z] = girth(t, a + lift, b + lift, n);
       return [x, y, z];
     };
-    place(g, tinted(key, shell(`haori|${rowKey}`, at, { nu: 56, nv: 28, n, closed: false }), IDENTITY, colorAt), paint);
+    place(g, tinted(key, shell('haori', at, { nu: 56, nv: 28, n, closed: false }), IDENTITY, colorAt), paint);
     // Воротник-полоса: от подола вверх по краю полы, вокруг шеи сзади и вниз
     // по другой поле
     const collar = [];
     for (let i = 10; i >= 1; i--) collar.push(point(0, i / 10, 0.004));
     collar.push([-0.13, 1.248, 0.13], [-0.19, 1.25, 0.0], [-0.14, 1.255, -0.14], [0, 1.26, -0.19], [0.14, 1.255, -0.14], [0.19, 1.25, 0.0], [0.13, 1.248, 0.13]);
     for (let i = 1; i <= 10; i++) collar.push(point(1, i / 10, 0.004));
-    const band = cached(`haori-collar|${rowKey}`, () => tubeAlong(collar, () => 0.027, { segments: 140, radial: 10 }));
+    const band = cached('haori-collar', () => tubeAlong(collar, () => 0.027, { segments: 140, radial: 10 }));
     place(g, tinted(key, band, IDENTITY, colorAt), paint);
     const hem = [];
     for (let i = 0; i <= 24; i++) hem.push(point(i / 24, 1));
-    place(g, tinted(key, cached(`haori-hem|${rowKey}`, () => tubeAlong(hem, () => 0.011, { segments: 72, radial: 8 })), IDENTITY, colorAt), paint);
+    place(g, tinted(key, cached('haori-hem', () => tubeAlong(hem, () => 0.011, { segments: 72, radial: 8 })), IDENTITY, colorAt), paint);
     // Широкие рукава до середины предплечья
     sewSleeves(g, skin, (arm) => {
       const matrix = new THREE.Matrix4().makeTranslation(0, -0.155, -0.01).premultiply(arm.matrix);
@@ -2571,17 +2535,15 @@ Object.assign(TOPS, {
     });
   },
 
-  // Кимоно: синее, в белых ветках с цветами, длинное - до щиколоток; запах
+  // Кимоно: тёмно-зелёное, в белых ветках с цветами, длинное - до щиколоток; запах
   // левой полой поверх правой, ворот крест-накрест с белым подворотничком.
   // Широкий оби (trim) со шнуром и украшением, сзади - большой бант.
-  // Рукава широкие, свисают до запястий. Над высокими сапогами и пушистыми
-  // уггами подол расходится шире
-  kimono(g, item, skin, below) {
-    const blue = item.color || '#2f5fae', white = item.accent || '#f7f4ec', obiColor = item.trim || '#ece2c9';
+  // Рукава широкие, свисают до запястий.
+  kimono(g, item, skin) {
+    const green = item.color || '#20543f', white = item.accent || '#f7f4ec', obiColor = item.trim || '#ece2c9';
     const n = 2.8;
-    const rows = roomy(rowsFrom([[1.275, 0.16, 0.135], [1.235, 0.236, 0.158], [1.15, 0.253, 0.17], [1.0, 0.25, 0.168],
-      [0.86, 0.252, 0.17], [0.66, 0.262, 0.18], [0.27, 0.255, 0.178]], 20), below(), n, 0.8);
-    const rowKey = rowsKey(rows);
+    const rows = rowsFrom([[1.275, 0.16, 0.135], [1.235, 0.236, 0.158], [1.15, 0.253, 0.17], [1.0, 0.25, 0.168],
+      [0.86, 0.252, 0.17], [0.66, 0.264, 0.183], [0.27, 0.31, 0.255]], 20);
     const vAt = (y) => (rows[0][0] - y) / (rows[0][0] - rows[rows.length - 1][0]);
     const at = (u, v) => [u * Math.PI * 2, ...rowAt(rows, v)];
     // Точка на груди: x и высота y, над тканью на lift
@@ -2589,8 +2551,8 @@ Object.assign(TOPS, {
       const [, a, b] = rowAt(rows, vAt(y));
       return [x, y, (b + lift) * Math.max(0, 1 - (Math.abs(x) / (a + lift)) ** n) ** (1 / n)];
     };
-    place(g, shell(`kimono|${rowKey}`, at, { nu: 64, nv: 40, n }), kimonoCloth(blue, white, [3, 2]));
-    const edge = mat(shade(blue, 0.82), { rough: 0.7 });
+    place(g, shell('kimono', at, { nu: 64, nv: 40, n }), kimonoCloth(green, white, [3, 2]));
+    const edge = mat(shade(green, 0.82), { rough: 0.7 });
     // Подол - мягкий кант
     const hem = [];
     for (let i = 0; i < 48; i++) {
@@ -2598,10 +2560,10 @@ Object.assign(TOPS, {
       const [x, z] = girth(t, a, b, n);
       hem.push([x, y, z]);
     }
-    piping(g, `kimono-hem|${rowKey}`, hem, 0.015, edge, true);
+    piping(g, 'kimono-hem', hem, 0.015, edge, true);
     // Край верхней полы - от пояса до подола, чуть наискось
-    piping(g, `kimono-overlap|${rowKey}`, [0.86, 0.7, 0.55, 0.42, 0.29].map((y, i) => front(-0.03 - i * 0.014, y, 0.004)), 0.011, edge);
-    // Ворот: белый подворотничок в вырезе и синие канты крест-накрест -
+    piping(g, 'kimono-overlap', [0.86, 0.7, 0.55, 0.42, 0.29].map((y, i) => front(-0.03 - i * 0.014, y, 0.004)), 0.011, edge);
+    // Ворот: белый подворотничок в вырезе и зелёные канты крест-накрест -
     // левая пола (+x) поверх правой
     vNeck(g, mat(white, { rough: 0.7 }), 1.23, 1.04, 0.2, front(0, 1.12)[2] + 0.002);
     const collar = (s, end) => [[0, 1.262, -0.19], [s * 0.14, 1.256, -0.135], [s * 0.19, 1.25, 0.0], [s * 0.13, 1.235, 0.14],
@@ -2617,64 +2579,70 @@ Object.assign(TOPS, {
       const [, a, b] = rowAt(rows, vAt(y));
       return [u * Math.PI * 2, y, a + 0.014, b + 0.014];
     };
-    place(g, shell(`kimono-obi|${rowKey}`, obiAt, { nu: 64, nv: 2, n }), obi);
+    place(g, shell('kimono-obi', obiAt, { nu: 64, nv: 2, n }), obi);
     const ring = (v, lift) => [...Array(48).keys()].map((i) => {
       const [t, y, a, b] = obiAt(i / 48, v);
       const [x, z] = girth(t, a + lift, b + lift, n);
       return [x, y, z];
     });
     const obiEdge = mat(shade(obiColor, 0.85), { rough: 0.6 });
-    piping(g, `kimono-obi-top|${rowKey}`, ring(0, 0), 0.009, obiEdge, true);
-    piping(g, `kimono-obi-low|${rowKey}`, ring(1, 0), 0.009, obiEdge, true);
-    piping(g, `kimono-obijime|${rowKey}`, ring(0.55, 0.006), 0.009, mat('#c99a45', { metal: 0.35, rough: 0.45 }), true);
-    const [, , obiB] = obiAt(0.5, 0.55);
-    box(g, 0.06, 0.04, 0.025, mat('#d24a5c', { rough: 0.35 }), 0, mix(1.02, 0.86, 0.55), obiB + 0.018, 0.012);
+    piping(g, 'kimono-obi-top', ring(0, 0), 0.009, obiEdge, true);
+    piping(g, 'kimono-obi-low', ring(1, 0), 0.009, obiEdge, true);
+    piping(g, 'kimono-obijime', ring(0.55, 0.006), 0.009, mat('#c99a45', { metal: 0.35, rough: 0.45 }), true);
+    const [, ornamentY, , obiB] = obiAt(0.5, 0.55);
+    box(g, 0.06, 0.04, 0.025, mat('#d24a5c', { rough: 0.35 }), 0, ornamentY, obiB + 0.009, 0.012);
     // Большой бант сзади: две пышные петли, узел и свисающие концы
     const bow = new THREE.Group();
-    bow.position.set(0, 0.93, -(obiB + 0.02));
+    bow.position.set(0, ornamentY, -obiB);
     g.add(bow);
     for (const s of [-1, 1]) {
       // Петля - пышная подушка, уходит в сторону и чуть вверх и назад
       const loop = new THREE.Group();
-      loop.position.set(s * 0.06, 0.02, -0.06);
+      loop.position.set(s * 0.035, 0.02, -0.022);
       loop.rotation.set(0, s * 0.3, s * 0.16);
       bow.add(loop);
       box(loop, 0.34, 0.23, 0.1, obi, s * 0.16, 0, 0, 0.085);
       for (const dy of [-0.045, 0.045]) box(loop, 0.24, 0.012, 0.102, obiEdge, s * 0.19, dy, 0, 0.005);
       // Концы свисают из-под узла, чуть врозь
-      const tail = box(bow, 0.13, 0.32, 0.034, obi, s * 0.06, -0.19, -0.075, 0.014);
+      const tail = box(bow, 0.13, 0.32, 0.034, obi, s * 0.06, -0.155, -0.032, 0.014);
       tail.rotation.z = s * 0.1;
     }
-    box(bow, 0.12, 0.17, 0.12, obi, 0, 0.01, -0.09, 0.045);
-    box(bow, 0.124, 0.025, 0.124, obiEdge, 0, 0.01, -0.09, 0.008);
+    box(bow, 0.12, 0.17, 0.12, obi, 0, 0.01, -0.044, 0.045);
+    box(bow, 0.124, 0.025, 0.124, obiEdge, 0, 0.01, -0.044, 0.008);
     // Рукава: широкие, свисают до запястий
-    const sleeve = kimonoCloth(blue, white, [0.85, 1.15]);
+    const sleeve = kimonoCloth(green, white, [0.85, 1.15]);
     sewSleeves(g, skin, (arm) => {
       place(arm, roundedBox(0.18, 0.5, 0.34, 0.075), sleeve, 0, -0.19, -0.03);
     });
   },
 
-  // Платье-рубашка (голубое): приталенный лиф с воротником, планкой и
-  // деревянными пуговицами, пояс на талии, рукава-фонарики с отворотом.
-  // Юбка широкая, ниже колен; внизу - волан, пришитый наискось
+  // Летнее платье: приталенный лиф с воротником, деревянными пуговицами
+  // и рукавами-фонариками. Лиф и юбка соединяются по одной линии талии.
   shirtdress(g, item, skin) {
     const color = item.color || '#9fbcd9';
     const cloth = mat(color, { rough: 0.88 });
     const fold = mat(shade(color, 0.9), { rough: 0.9 });
     const wood = mat(item.accent || '#8a6548', { rough: 0.5 });
-    box(g, 0.45, 0.47, 0.29, cloth, 0, 1.005, 0, 0.1);
+    const waistA = 0.222, waistB = 0.144;
+    const bodice = rowsFrom([[1.25, 0.095, 0.085], [1.21, 0.214, 0.145],
+      [1.15, 0.232, 0.153], [0.94, 0.222, 0.15], [0.82, waistA, waistB]], 24);
+    const bodiceAt = (y) => rowAt(bodice, (1.25 - y) / (1.25 - 0.82));
+    place(g, shell('shirtdress-bodice', (u, v) => [u * Math.PI * 2, ...rowAt(bodice, v)],
+      { nu: 72, nv: 24, n: 2.3 }), cloth);
     const band = torus(g, 0.165, 0.028, cloth, 0, 1.235, 0.005);
     band.rotation.x = Math.PI / 2;
     for (const s of [-1, 1]) {
       const point = box(g, 0.13, 0.07, 0.018, fold, s * 0.07, 1.2, 0.152, 0.008);
       point.rotation.z = s * 0.6;
     }
-    box(g, 0.042, 0.4, 0.012, fold, 0, 0.99, 0.148, 0.004);
-    buttons(g, wood, [0.86, 0.94, 1.02, 1.1], 0.156, 0, 0.012);
-    box(g, 0.468, 0.055, 0.302, fold, 0, 0.8, 0, 0.022);
+    place(g, surface('shirtdress-placket', 2, 12, (u, v) => {
+      const y = mix(1.18, 0.82, v);
+      return [mix(0.021, -0.021, u), y, bodiceAt(y)[2] + 0.0015];
+    }), fold);
+    for (const y of [0.86, 0.94, 1.02, 1.1]) sphere(g, 0.012, wood, 0, y, bodiceAt(y)[2] + 0.005, 8);
     // Юбка: от талии расходится колоколом; шов волана идёт наискось
     const drop = (y) => 0.82 - y;
-    const radius = (d) => [0.236 + 0.24 * (1 - (1 - Math.min(1, d / 0.44)) ** 1.3), 0.153 + 0.21 * (1 - (1 - Math.min(1, d / 0.44)) ** 1.3)];
+    const radius = (d) => [waistA + 0.24 * (1 - (1 - Math.min(1, d / 0.44)) ** 1.3), waistB + 0.21 * (1 - (1 - Math.min(1, d / 0.44)) ** 1.3)];
     const seamAt = (t) => 0.53 + 0.075 * Math.cos(t - 0.9);
     const folds = (t, d) => 1 + 0.03 * Math.sin(t * 8) * smoothStep(0, 0.35, d);
     const skirt = shell('shirtdress-skirt', (u, v) => {
@@ -2854,23 +2822,28 @@ Object.assign(BOTTOMS, {
   },
 });
 
-// Туловище от 0.76 до 1.24. below() - точки того, что надето ниже (обувь и
-// низ, см. pointsOf): длинный верх их обходит
-function buildTop(g, item, skin, below = () => []) {
+// Туловище от 0.76 до 1.24.
+function buildTop(g, item, skin) {
   const color = item ? item.color : '#4f7fe0';
   const accent = item && item.accent ? item.accent : shade(color, 1.35);
   const style = item ? item.style : 'tshirt';
   const torsoY = 1.0;
   if (TOPS[style]) {
-    TOPS[style](g, item, skin, below);
+    TOPS[style](g, item, skin);
   } else if (style === 'bare') {
     // Манекен: гладкое туловище без одежды
     box(g, 0.44, 0.48, 0.29, mat(skin, { rough: 0.35 }), 0, torsoY, 0, 0.12);
     buildArms(g, null, skin, 'none');
   } else if (style === 'jacket') {
-    box(g, 0.44, 0.48, 0.28, mat(accent), 0, torsoY, 0, 0.1);
+    // Единая спинка. У распахнутых пол майку видно только спереди.
+    const cloth = fabric(`open-jacket|${color}|${accent}`, 512, 32, (ctx, w, h) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = accent;
+      ctx.fillRect(w / 2 - 30, 0, 60, h);
+    }, { rough: 0.72 });
+    place(g, wrapped(0.46, 0.5, 0.3, 0.08, torsoY, 0.75, 1.25), cloth, 0, torsoY, 0);
     for (const s of [-1, 1]) {
-      box(g, 0.2, 0.5, 0.3, mat(color), s * 0.13, torsoY, 0, 0.08);
       const lapel = box(g, 0.08, 0.2, 0.02, mat(shade(color, 0.8)), s * 0.07, 1.14, 0.155, 0.01);
       lapel.rotation.z = s * -0.35;
     }
@@ -2949,7 +2922,8 @@ function buildHead(g, look, colors) {
     for (const s of [-1, 1]) sphere(plain, 0.075, mat(colors.skin), s * R * 0.97, -0.03, -0.01, 8);
   }
 
-  const eyes = look.eyes ? look.eyes.style : 'round';
+  const eyeStyle = look.eyes ? look.eyes.style : 'round';
+  const eyes = eyeStyle === 'shades' ? 'plain' : eyeStyle;
   const faceMaterial = new THREE.MeshStandardMaterial({
     map: faceTexture(eyes, colors.eye, colors.hair), transparent: true, roughness: 0.6, depthWrite: false,
   });
@@ -2968,9 +2942,9 @@ function buildHead(g, look, colors) {
   g.userData.face = face;
   g.userData.eyes = eyes;
   // «Счастливые» глаза-дужки и так почти закрыты - им моргать незачем,
-  // а под очками и повязкой глаз не видно
-  g.userData.blinks = eyes !== 'happy' && !EYEWEAR.has(eyes);
-  if (EYEWEAR.has(eyes)) buildEyewear(part(head, 'eyewear'), look.eyes);
+  // а повязка закрывает глаза целиком
+  g.userData.blinks = eyes !== 'happy' && eyes !== 'blindfold';
+  if (EYEWEAR.has(eyeStyle)) buildEyewear(part(head, 'eyewear'), look.eyes);
 
   buildNose(head, look.nose, colors.skin);
   const covered = Boolean(hat && COVERING.has(hat.style));
@@ -2981,23 +2955,37 @@ function buildHead(g, look, colors) {
   const crowded = !covered && (topEars || Boolean(look.head_extra && look.head_extra.style === 'horns'));
   // Причёска под шапкой прижимается внутрь (tuck). Лента красной банданы
   // ложится по самой причёске - правило для неё считается по волосам
-  // (bandFit); с ушками на макушке лента впереди них, с рожками - позади
+  // (bandFit); с ушками и рожками лента проходит перед их основаниями
   const hair = part(head, 'hair');
-  buildHair(hair, hairStyle, colors.hair, { covered, crowned, crowded, colors });
+  buildHair(hair, hairStyle, colors.hair, { covered, crowned, crowded, cover: hat?.style });
   const horns = Boolean(look.head_extra && look.head_extra.style === 'horns');
-  const way = BAND_WAYS[topEars ? 'ears' : horns ? 'horns' : 'plain'];
-  const rule = hat && HAT_TUCK[hat.style] && (HAT_TUCK[hat.style].band ? bandFit(hair, way) : HAT_TUCK[hat.style]);
-  if (rule) tuck(hair, rule);
-  // Ушки растут из-под волос: из пышной причёски - выше (earLift)
-  const earsTop = ears ? buildEars(part(head, 'ears'), ears, colors, hair) : -Infinity;
+  const way = bandWay(hairStyle, ears && earKind(ears), horns);
+  const rule = hat && HAT_TUCK[hat.style] && (HAT_TUCK[hat.style].band ? bandFit(hair, way, hairStyle) : HAT_TUCK[hat.style]);
   const headwear = hat ? part(head, 'headwear') : null;
-  if (hat) buildHeadwear(headwear, hat, colors, look.hair ? hairStyle : 'bald', look.head_extra, topEars, rule);
+  if (covered) seatCover(headwear, hat.style, hairStyle);
+  if (rule && hair.children.length) {
+    // Ободок бомбы прилегает к волосам. Поля других уборов опираются сверху
+    // на наружный ряд завитков, для них считаем дополнительный подъём.
+    const rideOnCurls = covered && hat.style !== 'bomb' && HAIR_FIT[hairStyle]?.cover;
+    const widthAt = rideOnCurls ? curlProfile(headwear, hair.children[0].geometry, rule) : null;
+    headwear.updateMatrix();
+    const inside = headwear.matrix.clone().invert();
+    tuck(hair, JSON.stringify([rule, headwear.matrix.elements]), (p) => {
+      p.applyMatrix4(inside);
+      if (!tuckInside(p, rule, widthAt ? widthAt(p.y) : 0)) return false;
+      p.applyMatrix4(headwear.matrix);
+      return true;
+    }, true);
+  }
+  // Ушки растут из-под волос: из пышной причёски - выше (earLift)
+  const earsTop = ears ? buildEars(part(head, 'ears'), ears, colors, hair, hat && hat.style) : -Infinity;
+  if (hat) buildHeadwear(headwear, hat, colors, hairStyle, look.head_extra, ears && earKind(ears), rule, hair);
   // Рожки тоже растут из головы - под шапкой их не видно. Нимб парит над
   // ушками на макушке и над узлом красной банданы (на пышной причёске он высоко)
   const extra = look.head_extra;
   if (extra && !(covered && extra.style === 'horns')) {
-    const knotTop = hat && hat.style === 'bandana' ? topOver(head, headwear) : -Infinity;
-    buildHeadExtra(part(head, 'head_extra'), extra, hat, g, hairStyle, Math.max(topEars ? earsTop : -Infinity, knotTop));
+    const ornamentTop = extra.style === 'halo' && (covered || crowned) ? topOver(head, headwear) : -Infinity;
+    buildHeadExtra(part(head, 'head_extra'), extra, hat, g, hairStyle, Math.max(topEars ? earsTop : -Infinity, ornamentTop));
   }
 }
 
@@ -3007,53 +2995,115 @@ function topOver(head, group) {
   return new THREE.Box3().setFromObject(group, true).max.y - head.matrixWorld.elements[13];
 }
 
-// Прижимает волосы под головной убор (rule - из HAT_TUCK): точки, которые
-// вышли бы сквозь него, сдвигаются внутрь. Меняются копии геометрий - общие
-// (cached) не трогаются, а копии тоже кешируются
+// Укладывает ткань под пальто или волосы под шапку. Копию геометрии
+// создаём при первом смещении вершины и используем во всех таких образах.
 const tuckPoint = new THREE.Vector3();
-function tuck(group, rule) {
+function tuck(group, ruleKey, fitPoint, normals = false) {
   group.updateMatrixWorld(true);
   const toGroup = group.matrixWorld.clone().invert();
   const meshes = [];
   group.traverse((object) => { if (object.isMesh) meshes.push(object); });
   for (const mesh of meshes) {
     const local = toGroup.clone().multiply(mesh.matrixWorld);
-    const key = `tuck|${JSON.stringify(rule)}|${mesh.geometry.uuid}|${local.elements.map((v) => v.toFixed(4)).join(',')}`;
+    const key = `tuck|${ruleKey}|${mesh.geometry.uuid}|${local.elements.map((v) => v.toFixed(4)).join(',')}`;
     const source = mesh.geometry;
     mesh.geometry = cached(key, () => {
       const back = local.clone().invert();
-      const geometry = source.clone();
-      const position = geometry.getAttribute('position');
+      const position = source.getAttribute('position');
+      let copy = null;
       for (let i = 0; i < position.count; i++) {
         tuckPoint.fromBufferAttribute(position, i).applyMatrix4(local);
-        if (!tuckInside(tuckPoint, rule)) continue;
+        if (!fitPoint(tuckPoint)) continue;
+        if (!copy) copy = source.clone();
         tuckPoint.applyMatrix4(back);
-        position.setXYZ(i, tuckPoint.x, tuckPoint.y, tuckPoint.z);
+        copy.attributes.position.setXYZ(i, tuckPoint.x, tuckPoint.y, tuckPoint.z);
       }
-      return geometry;
+      if (copy) {
+        if (normals) copy.computeVertexNormals();
+        copy.computeBoundingBox();
+        copy.computeBoundingSphere();
+      }
+      return copy || source;
     });
   }
 }
 
-// Точка p (в координатах головы) под убором? Если нет - сдвигает её внутрь
-// и возвращает true
-function tuckInside(p, rule) {
-  if (rule.hood) return tuckUnderHood(p);
-  if (rule.kerchief) return tuckUnderKerchief(p);
+// На широких причёсках поля опираются на верхний ряд завитков по кругу.
+// В каждом горизонтальном сечении пряди сжимаются вместе, сохраняя
+// впадины между ними. Посадку и сечения переиспользуют все копии фасона.
+function curlProfile(hat, geometry, rule) {
+  hat.updateMatrix();
+  const key = `curls-fit|${geometry.uuid}|${hat.matrix.elements}|${JSON.stringify(rule)}`;
+  const fit = cached(key, () => {
+    const matrix = hat.matrix.clone(), inside = matrix.clone().invert();
+    const points = geometry.attributes.position, p = new THREE.Vector3();
+    let lift = 0;
+    const opening = rule.opening ?? rule.dome?.[1];
+    if (opening) {
+      // И у полей, и у прилегающей шапки край опирается на наружные
+      // завитки. У купола кольцо шире всего на высоте его центра.
+      const edge = rule.brim ?? rule.dome[0];
+      const rim = Array(16).fill(edge);
+      for (let i = 0; i < points.count; i++) {
+        p.fromBufferAttribute(points, i).applyMatrix4(inside);
+        if (Math.hypot(p.x, p.z) < opening) continue;
+        const sector = Math.floor((Math.atan2(p.z, p.x) + Math.PI) * 8 / Math.PI) % 16;
+        rim[sector] = Math.max(rim[sector], p.y);
+      }
+      // Одиночная торчащая прядь сбоку не должна поднимать всю шляпу.
+      lift = (rim.sort((a, b) => a - b)[8] - edge) / inside.elements[5];
+      matrix.elements[13] += lift;
+      inside.copy(matrix).invert();
+    }
+    const widths = new Map(), step = 0.05;
+    for (let i = 0; i < points.count; i++) {
+      p.fromBufferAttribute(points, i).applyMatrix4(inside);
+      const row = Math.floor(p.y / step);
+      const radius = rule.dome ? Math.hypot(p.x, (p.y - rule.dome[0]) / rule.dome[2], p.z) : Math.hypot(p.x, p.z);
+      widths.set(row, Math.max(widths.get(row) || 0, radius));
+    }
+    return { lift, widthAt(y) {
+      const row = y / step - 0.5, i = Math.floor(row);
+      const a = widths.get(i) ?? widths.get(i + 1) ?? 0;
+      return a + ((widths.get(i + 1) ?? a) - a) * (row - i);
+    } };
+  });
+  hat.position.y += fit.lift;
+  return fit.widthAt;
+}
+
+// Мягкий край: до последних margin единиц сохраняем исходный объём, затем
+// постепенно сближаем пряди. Даже рядом с краем остаётся рельеф завитка.
+function tuckedRadius(radius, limit, margin, width = 0) {
+  const scale = width > limit ? limit / width : 1;
+  radius *= scale;
+  if (width) margin *= 0.32;
+  const free = Math.max(0, limit - margin);
+  if (radius <= free) return scale;
+  const room = limit - free;
+  return scale * (free + room * (1 - Math.exp((free - radius) / room))) / radius;
+}
+
+// Координаты самого убора: это учитывает и его посадку, и наклон берета.
+function tuckInside(p, rule, width) {
+  if (rule.hood) return tuckUnderCloth(p, HOOD, hoodEdge, width);
+  if (rule.kerchief) return tuckUnderCloth(p, KERCHIEF, kerchiefEdge, width);
   if (rule.band) return tuckUnderBand(p, rule);
   if (rule.brim !== undefined) {
-    const limit = rule.brim - brimDrop(rule.droop, Math.hypot(p.x, p.z));
-    if (p.y <= limit) return false;
-    p.y = limit;
+    const radius = Math.hypot(p.x, p.z);
+    const side = rule.opening + Math.max(0, rule.brim - p.y) * 1.35;
+    const k = tuckedRadius(radius, side, 0.065, width);
+    const top = rule.brim - brimDrop(rule.droop, radius * k);
+    if (k === 1 && p.y <= top) return false;
+    p.set(p.x * k, Math.min(p.y, top), p.z * k);
     return true;
   }
   const [cy, radius, squash] = rule.dome;
-  if (p.y < rule.from) return false;
   const dy = (p.y - cy) / squash;
   const distance = Math.hypot(p.x, dy, p.z);
-  if (distance <= radius) return false;
-  const k = radius / distance;
-  p.set(p.x * k, cy + dy * k * squash, p.z * k);
+  const k = tuckedRadius(distance, radius + Math.max(0, rule.from - p.y) * 1.65, 0.05, width);
+  if (k === 1) return false;
+  p.set(p.x * k, p.y < rule.from ? p.y : cy + dy * k * squash, p.z * k);
   return true;
 }
 
@@ -3156,24 +3206,35 @@ function earOn(head, hair, key, s, { root, axis, face, base, deep }) {
   return ear;
 }
 
-// Кошачьи ушки - в цвет волос, внутри розовые (accent): сплющенные конусы,
-// чуть развёрнутые наружу
-function catEars(head, item, colors, hair) {
+// Под короной ушки растут по бокам обода, под тиарой — за концами дуги.
+function topEarRoot(root, hatStyle) {
+  if (hatStyle === 'crown') {
+    return onSkull(toward(1.16, Math.sign(root[0]) * 2.14), -0.014);
+  }
+  if (hatStyle !== 'tiara') return root;
+  const [x, y, z] = root, turn = 0.43;
+  return [x, y * Math.cos(turn) + z * SKULL[1] / SKULL[2] * Math.sin(turn),
+    z * Math.cos(turn) - y * SKULL[2] / SKULL[1] * Math.sin(turn)];
+}
+
+// Кошачьи ушки - в цвет волос, внутри розовые (accent). Ниже видимого
+// треугольника ушко сужается к корню, в том числе над выбритым виском.
+function catEars(head, item, colors, hair, hatStyle) {
   const outer = mat(colors.hair, { rough: 0.85 });
   const inner = mat(item.accent || '#ffb3c6', { rough: 0.9 });
+  const shape = earBlade('cat', -0.09, 0.235, (u) => melt(0.44 * u, 0.169 * (1 - u), 0.03), 0.5);
+  const inset = earBlade('cat-in', -0.05, 0.165, (u) => melt(0.19 * u, 0.102 * (1 - u), 0.02), 0.3);
   for (const s of [-1, 1]) {
     const ear = new THREE.Group();
     ear.rotation.set(-0.12, s * 0.2, s * -0.42);
     const axis = new THREE.Vector3(0, 1, 0).applyEuler(ear.rotation);
     const across = new THREE.Vector3(1, 0, 0).applyEuler(ear.rotation);
-    const at = new THREE.Vector3(s * 0.245, 0.31, -0.03);
-    const lift = earLift(hair, `cat|${s}`, at.clone().addScaledVector(axis, -0.035), axis, across, [0.08, 0.04], 0.11);
+    const at = new THREE.Vector3(...topEarRoot([s * 0.245, 0.31, -0.03], hatStyle));
+    const lift = earLift(hair, `cat|${at.z}|${s}`, at.clone().addScaledVector(axis, -0.035), axis, across, [0.08, 0.04], 0.11);
     ear.position.copy(at).addScaledVector(axis, lift);
     head.add(ear);
-    const o = cone(ear, 0.14, 0.27, outer, 0, 0.1, 0, 18);
-    o.scale.z = 0.5;
-    const i = cone(ear, 0.085, 0.18, inner, 0, 0.075, 0.035, 18);
-    i.scale.z = 0.3;
+    place(ear, shape, outer);
+    place(ear, inset, inner, 0, 0, 0.035);
   }
 }
 
@@ -3183,7 +3244,7 @@ function catEars(head, item, colors, hair) {
 const RABBIT = { length: 0.5, wide: 0.085, flat: 0.36, bend: 0.13 };
 const rabbitWidth = (u) => (u < 0.6 ? 0.62 + 0.38 * Math.sin((u / 0.6) * Math.PI / 2) : Math.sqrt(Math.max(0, 1 - ((u - 0.6) / 0.4) ** 2)));
 
-function rabbitEars(head, item, colors, hair) {
+function rabbitEars(head, item, colors, hair, hatStyle) {
   const { length, wide, flat, bend } = RABBIT;
   const outer = mat(colors.hair, { rough: 0.85 });
   const inner = mat(item.accent || '#ffb3c6', { rough: 0.9 });
@@ -3195,9 +3256,11 @@ function rabbitEars(head, item, colors, hair) {
   const innerSpine = (y) => [0, front(y) - wide * innerWidth((y - from) / (to - from)) * 0.22 * 0.6];
   const outerShape = earBlade(`rabbit|${length}`, 0, length, (u) => wide * rabbitWidth(u), flat, spine);
   const innerShape = earBlade(`rabbit-in|${length}`, from, to, (u) => wide * innerWidth(u), 0.22, innerSpine);
+  const root = topEarRoot(onSkull(toward(0.5, Math.PI / 2 + 0.12), -0.03), hatStyle);
   for (const s of [-1, 1]) {
-    const ear = earOn(head, hair, 'rabbit', s, {
-      root: onSkull(toward(0.5, Math.PI / 2 + 0.12), -0.03), axis: [0.3, 0.95, -0.1], face: [0.25, 0.1, 1],
+    const ear = earOn(head, hair, `rabbit|${root[2]}`, s, {
+      root,
+      axis: [0.3, 0.95, -0.1], face: [0.25, 0.1, 1],
       base: [0.07, 0.025], deep: 0.115,
     });
     place(ear, outerShape, outer);
@@ -3211,7 +3274,7 @@ function rabbitEars(head, item, colors, hair) {
 const ELF = { length: 0.35, wide: 0.076, flat: 0.42 };
 const elfWidth = (u) => Math.sqrt(Math.sin(Math.min(1, u / 0.28) * Math.PI / 2)) * (u < 0.28 ? 1 : ((1 - u) / 0.72) ** 1.25);
 
-function elfEars(head, item, colors, hair) {
+function elfEars(head, item, colors, hair, hatStyle) {
   const { length, wide, flat } = ELF;
   const skin = mat(colors.skin);
   const inner = mat(new THREE.Color(colors.skin).lerp(new THREE.Color('#d9787a'), 0.22).multiplyScalar(0.9), { rough: 0.8 });
@@ -3228,9 +3291,11 @@ function elfEars(head, item, colors, hair) {
   };
   const outerShape = earBlade(`elf|${length}`, 0, length, (u) => wide * elfWidth(u), flat, spine);
   const innerShape = earBlade(`elf-in|${length}`, from, to, (u) => wide * innerWidth(u), 0.25, innerSpine);
+  // Край широких полей шляпки отогнут вниз. Под ним кончики смотрят чуть больше в стороны.
+  const incline = hatStyle === 'cat_hat' ? 0.28 : 0.47;
   for (const s of [-1, 1]) {
-    const ear = earOn(head, hair, 'elf', s, {
-      root: [0.36, -0.03, -0.015], axis: [0.86, 0.47, -0.18], face: [0.2, 0.35, 0.92],
+    const ear = earOn(head, hair, `elf|${incline}`, s, {
+      root: [0.36, -0.03, -0.015], axis: [0.86, incline, -0.18], face: [0.2, 0.35, 0.92],
       base: [0.05, 0.03], deep: 0.06,
     });
     place(ear, outerShape, skin);
@@ -3242,8 +3307,8 @@ const EAR_BUILDERS = { cat: catEars, rabbit: rabbitEars, elf: elfEars };
 
 // Ушки. Отдаёт, докуда они поднимаются над центром головы (по вершинам):
 // нимб парит выше
-function buildEars(head, item, colors, hair) {
-  EAR_BUILDERS[earKind(item)](head, item, colors, hair);
+function buildEars(head, item, colors, hair, hatStyle) {
+  EAR_BUILDERS[earKind(item)](head, item, colors, hair, hatStyle);
   head.updateWorldMatrix(true, true);
   const box = new THREE.Box3().setFromObject(head, true);
   return box.max.y - head.matrixWorld.elements[13];
@@ -3430,7 +3495,7 @@ function buildNinjaMask(head, item) {
   }
 }
 
-// Очки и повязка на глаза (EYEWEAR) - поверх лица без глаз
+// Очки и повязка на глаза (EYEWEAR) - поверх текстуры лица
 function buildEyewear(head, item) {
   if (item.style === 'blindfold') buildBlindfold(head, item);
   else if (item.style === 'shades') buildShades(head, item);
@@ -3495,7 +3560,7 @@ function buildBlindfold(head, item) {
 // линзах белые блики. Чуть изогнуты по лицу и висят перед ним (нос - в
 // просвете между линзами), дужки уходят к ушам
 const SHADES = {
-  pixel: 0.033, z: 0.46, bend: 0.3, top: 0.06,
+  pixel: 0.033, z: 0.421, bend: 0.72, top: 0.06,
   rows: [
     'XXXXXXXXXXXXXXXXXXXXXXXXX',
     '.XXXWWXXXXXXXXXXWWXXXXXX.',
@@ -3541,14 +3606,6 @@ function buildNose(head, item, skin) {
   } else {
     sphere(head, 0.055, mat(shade(skin, 0.92)), 0, y, z + 0.01, 10);
   }
-}
-
-// Шапочка волос: наклонена назад - спереди открывает лоб, сзади ниже
-function hairCap(head, color, thetaLength = 0.47 * Math.PI, radius = R * 1.07) {
-  const cap = dome(head, radius, thetaLength, mat(color, { rough: 0.85 }), 0.015);
-  cap.rotation.x = -0.42;
-  cap.scale.set(1, HEAD_SQUASH, 1);
-  return cap;
 }
 
 // Плоская прядь: трубка по точкам, сплющенная по одной из осей (flat -
@@ -3834,7 +3891,7 @@ function sculptHair(head, key, color, shape, bounds, hidden = underSkin, cell = 
 // Каре с чёлкой: гладкий объём закрывает затылок и бока до подбородка,
 // понизу - мягкие скруглённые пряди, чуть подвёрнутые внутрь. Лицо
 // обрамляют две пряди, по лбу - чёлка из нескольких округлых прядей
-function bobShape(covered) {
+function bobShape() {
   // Купол по всей голове
   const cap = blob(0, 0.02, -0.015, 0.452, 0.436, 0.455);
   // Пряди по кругу, от макушки до подбородка: первая и последняя - у лица.
@@ -3854,7 +3911,7 @@ function bobShape(covered) {
   // Чёлка: пряди расходятся от пробора (чуть правее середины) и ложатся на
   // лоб. У каждой - куда вокруг головы и на какой высоте её кончик
   const fringe = [];
-  const tips = covered ? [] : [[-0.76, 0.148], [-0.385, 0.195], [-0.01, 0.21], [0.365, 0.198], [0.74, 0.15]];
+  const tips = [[-0.76, 0.148], [-0.385, 0.195], [-0.01, 0.21], [0.365, 0.198], [0.74, 0.15]];
   for (const [a, y] of tips) {
     fringe.push([
       [0.04, 0.3, 0.1, 0.09],
@@ -3870,7 +3927,7 @@ function bobShape(covered) {
     let d = carve(cap(x, y, z), face(x, y, z), 0.04);
     d = melt(d, locks(x, y, z, d + 0.052), 0.04);
     d = carve(d, hollow(x, y, z), 0.04);
-    return fringe.length ? melt(d, bangs(x, y, z, d + 0.039), 0.03) : d;
+    return melt(d, bangs(x, y, z, d + 0.039), 0.03);
   };
 }
 
@@ -3899,8 +3956,8 @@ function cropShape(covered) {
 }
 
 // Длинные волосы: как каре, но пряди на затылке спускаются на спину
-function longShape(covered) {
-  const cap = hairDome(), bangs = bangsOf(covered ? [] : SHORT_BANGS);
+function longShape() {
+  const cap = hairDome(), bangs = bangsOf(SHORT_BANGS);
   const ring = [];
   const count = 11, first = 1.2;
   for (let i = 0; i < count; i++) {
@@ -3915,7 +3972,7 @@ function longShape(covered) {
     ]);
   }
   const locks = strands(ring, 0.04);
-  const face = slab(0, -0.4, 0.55, 0.3, 0.66, 0.45, 0.13);
+  const face = faceCut({ top: (x) => 0.25 - 0.12 * ramp(0.10, 0.23, Math.abs(x)), half: 0.30, round: 0.08 });
   const hollow = blob(0, -0.5, 0, 0.33, 0.62, 0.22);
   return (x, y, z) => {
     let d = carve(cap(x, y, z), face(x, y, z), 0.04);
@@ -3968,6 +4025,13 @@ function hairline(angle, sideburn = 0.7) {
 }
 // У гладко зачёсанных волос бакенбарды короче
 const combedLine = (angle) => hairline(angle, 0.22);
+
+// У собранных назад волос край спускается к уху, затем плавно переходит в затылок.
+function templeDrop(angle) {
+  const a = Math.abs(angle > Math.PI ? angle - Math.PI * 2 : angle);
+  return 0.41 * ramp(0.85, 1.55, a) * ramp(Math.PI, 2.12, a);
+}
+const sweptLine = (angle) => combedLine(angle) + templeDrop(angle);
 
 // Гладкий слой волос толщиной thick: у линии роста волос он плавно уходит
 // под кожу - край не обрывается ступенькой
@@ -4051,7 +4115,7 @@ const SPIKES_UNDER_HAT = [
   [1.7, 3.14, 2.15, 3.14, 0.58, 0.11],
 ];
 // Спереди волосы растут ниже - между шипами чёлки не видно лба
-const spikyLine = (angle) => hairline(angle) + 0.16 * Math.max(0, Math.cos(angle));
+const spikyLine = (angle) => hairline(angle) + templeDrop(angle) + 0.16 * Math.max(0, Math.cos(angle));
 
 function spikeOf([rootPolar, rootAngle, tipPolar, tipAngle, reach, base]) {
   const root = onSkull(toward(rootPolar, rootAngle), -0.03);
@@ -4081,28 +4145,23 @@ function spikyShape(covered, crowned) {
 const BUN = { high: [0.52, Math.PI], low: [1.92, Math.PI], back: [1.32, Math.PI] };
 const BUN_SIZE = { high: 0.155, low: 0.13, back: 0.14 };
 
-// spot и sizes - где пучок и какой (у «Пучка с прядкой» - свои), wisps -
-// прядки у лица, nape - прядка, выбившаяся у шеи
-function bunShape(where, { spot = BUN, sizes = BUN_SIZE, wisps = true, nape = false } = {}) {
-  const n = toward(...spot[where]);
-  const size = sizes[where];
+function bunShape(where) {
+  const n = toward(...BUN[where]);
+  const size = BUN_SIZE[where];
   const center = onSkull(n, size * 0.8);
   const ball = blob(...center, size, size, size);
   const groove = strands([spiralOnBall(center, size * 1.03, n, [2.25, 0.2], 2.3, 0.026, { count: 30 })], 0.01, 2);
-  const hair = combed(allAround(where === 'high' ? 14 : 12), n);
-  const loose = [];
-  // Прядки у лица: от виска выгибаются наружу и кончиком подворачиваются к щеке
-  if (wisps) {
-    for (const s of [-1, 1]) loose.push(lockOn([[1.0, s * 1.08, -0.015, 0.045], [1.3, s * 1.16, 0.035, 0.042], [1.58, s * 1.15, 0.05, 0.034], [1.8, s * 1.04, 0.03, 0.022]]));
-  }
-  // Прядка у шеи, за левым ухом: висит из-под волос и кончиком отгибается
-  if (nape) loose.push(lockOn([[1.85, Math.PI - 0.9, -0.02, 0.06], [2.08, Math.PI - 0.92, 0.03, 0.058], [2.3, Math.PI - 0.98, 0.07, 0.042], [2.4, Math.PI - 1.15, 0.12, 0.016]]));
-  const strayLocks = loose.length ? strands(loose, 0.02) : null;
-  const cap = sleek(0.035, combedLine);
+  const hair = combed(allAround(where === 'high' ? 14 : 12), n, { line: sweptLine });
+  // Прядки у лица выгибаются наружу и подворачиваются к щеке.
+  const strayLocks = strands([-1, 1].map((s) => lockOn([
+    [1.0, s * 1.08, -0.015, 0.045], [1.3, s * 1.16, 0.035, 0.042],
+    [1.58, s * 1.15, 0.05, 0.034], [1.8, s * 1.04, 0.03, 0.022],
+  ])), 0.02);
+  const cap = sleek(0.035, sweptLine);
   return (x, y, z) => {
     let d = cap(x, y, z);
     d = melt(d, hair(x, y, z, d + 0.03), 0.03);
-    if (strayLocks) d = melt(d, strayLocks(x, y, z, d + 0.02), 0.02);
+    d = melt(d, strayLocks(x, y, z, d + 0.02), 0.02);
     const b = ball(x, y, z);
     return melt(d, carve(b, groove(x, y, z, 0.016 - b), 0.016), 0.035);
   };
@@ -4164,23 +4223,34 @@ function ponytailShape(covered) {
   });
   const locks = strands(tail, 0.03, 2);
   // Спереди, где чёлка, зачёсанных прядей нет
-  const angles = allAround(13).filter((a) => covered || Math.abs(a - Math.PI) < 2.25);
-  const hair = combed(angles, toward(...tie));
-  const fringe = covered ? null : bangsOf(PONYTAIL_BANGS);
-  const cap = sleek(0.035, combedLine);
+  const angles = allAround(13).filter((a) => Math.abs(a - Math.PI) < 2.25);
+  const hair = combed(angles, toward(...tie), { line: sweptLine });
+  const fringe = bangsOf(PONYTAIL_BANGS);
+  const cap = sleek(0.035, sweptLine);
   return (x, y, z) => {
     let d = cap(x, y, z);
     d = melt(d, hair(x, y, z, d + 0.03), 0.03);
-    if (fringe) d = melt(d, fringe(x, y, z, d + 0.03), 0.03);
+    d = melt(d, fringe(x, y, z, d + 0.03), 0.03);
     return melt(d, locks(x, y, z, d + 0.03), 0.03);
   };
 }
 
 // Ирокез: гребень из округлых прядей вдоль макушки, бока головы голые
-function mohawkShape() {
-  const crest = strands([...Array(11).keys()].map((i) => {
-    const a = -0.95 + i * 0.2, top = 0.57 - Math.abs(i - 5) * 0.012;
-    return [[0, Math.cos(a) * 0.33, Math.sin(a) * 0.33, 0.085], [0, Math.cos(a) * top, Math.sin(a) * top, 0.062]];
+function mohawkShape(hat) {
+  const crown = hat === 'crown';
+  const count = crown ? 5 : 11;
+  const crest = strands(Array.from({ length: count }, (_, i) => {
+    // Под короной концы гребня зачёсаны к середине, внутрь сквозного
+    // обода. Сами пряди по-прежнему растут одной узкой полосой.
+    const u = 2 * i / (count - 1) - 1;
+    const top = 0.57 - Math.abs(u) * 0.06;
+    const a = crown ? Math.asin(u * (0.267 - 0.073) / top) : 0.05 + u;
+    // Под тиарой передние пряди зачёсаны назад. Дуга лежит на лбу
+    // перед ними, центральный камень и зубцы видны по всей высоте.
+    const sweep = hat === 'tiara' ? Math.max(0, u) : 0;
+    const root = a - 0.63 * sweep, tip = a - 0.8 * sweep;
+    return [[0, Math.cos(root) * 0.33, Math.sin(root) * 0.33, 0.085],
+      [0, Math.cos(tip) * top, Math.sin(tip) * top, 0.062]];
   }), 0.03, 6);
   return (x, y, z) => crest(x * 1.5, y, z);   // гребень уже, чем высокий
 }
@@ -4341,50 +4411,6 @@ function grooveOn(points, lift, thick = 0.016) {
   return strands([points.map(([polar, angle]) => [...onSkull(toward(polar, angle), lift), thick])], 0.01);
 }
 
-// Выбритые виски: тонкий ёжик на коже там, где region(angle, polar) < 0
-function stubbleShape(region) {
-  const [a, b, c] = SKULL;
-  return (x, y, z) => {
-    const qx = x / a, qy = y / b, qz = z / c;
-    const height = (Math.sqrt(qx * qx + qy * qy + qz * qz) - 1) * R - 0.014;
-    if (height > 0.1) return height;
-    const r = Math.sqrt(x * x + y * y + z * z) || 1e-6;
-    return smax(height, region(Math.atan2(x, z), Math.acos(Math.max(-1, Math.min(1, y / r)))) * r, 0.02);
-  };
-}
-
-// Ёжик - цвета волос, сквозь него просвечивает кожа
-function stubbleColor(colors) {
-  return new THREE.Color(colors.hair).lerp(new THREE.Color(colors.skin), 0.6);
-}
-
-// Шишка на макушке: тугой шарик и торчащий из него хохолок. at - polar и
-// angle, size - радиус шарика. Отдаёт поле формы
-function knotShape(at, size, tuft = true) {
-  const n = toward(...at);
-  const center = onSkull(n, size * 1.35);
-  const ball = blob(...center, size, size, size);
-  const groove = strands([spiralOnBall(center, size * 1.03, n, [2.2, 0.3], 1.6, 0.016, { count: 20 })], 0.01, 2);
-  // Хохолок загибается назад, к затылку
-  const u = [0, n[2], -n[1]];
-  const tip = (s, lift, r) => [...center.map((v, i) => v + n[i] * (size + lift) + u[i] * s), r];
-  const sprout = tuft ? strands([[tip(0, -0.04, 0.035), tip(0.02, 0.05, 0.032), tip(0.075, 0.095, 0.024), tip(0.13, 0.07, 0.013)]], 0.02) : null;
-  return (x, y, z) => {
-    const b = ball(x, y, z);
-    if (b > 0.2) return b;
-    let d = carve(b, groove(x, y, z, 0.016 - b), 0.016);
-    if (sprout) d = melt(d, sprout(x, y, z, d + 0.02), 0.02);
-    return d;
-  };
-}
-
-// ---------- гладкие причёски: пучок, грибок, волна, коса, боб, пробор, вихры
-
-// Пучок с прядкой: волосы гладко зачёсаны к высокому пучку на затылке, у
-// шеи выбилась короткая прядка. Под шапкой пучок ниже, под короной - сзади
-const TOPBUN = { high: [0.7, Math.PI], low: [1.92, Math.PI], back: [1.32, Math.PI] };
-const TOPBUN_SIZE = { high: 0.15, low: 0.13, back: 0.14 };
-
 // Грибок: круглая шапка волос закрывает уши, снизу волосы подвёрнуты внутрь.
 // Чёлка наискосок: над правым глазом ниже, над левым - выше
 function mushroomShape(covered) {
@@ -4396,47 +4422,30 @@ function mushroomShape(covered) {
   });
 }
 
-// Волна с пучком: пробор справа, там же маленький пучок; волосы волной
-// наискосок через лоб падают за левое ухо до подбородка. Справа ухо открыто
-function sweepShape(covered) {
-  const hair = volumeOf([0.02, 0.04, -0.02, 0.48, 0.46, 0.48], {
-    face: faceCut({ top: (x) => 0.19 - 0.25 * x, half: 0.31, round: 0.06 }),
-    length: lengthAround(-0.27, -0.18, 0.06),
-    hollow: blob(0.02, -0.4, -0.02, 0.36, 0.44, 0.36),
-    k: 0.05,
-  });
-  const knot = covered ? null : knotShape([0.6, -0.95], 0.08, false);
-  // Волна: валик волос от пробора через лоб к левому виску и вниз
-  const roll = covered ? null : strands([lockOn([[0.6, -0.8, 0.06, 0.075], [0.42, -0.2, 0.1, 0.09], [0.62, 0.45, 0.1, 0.095],
-    [0.98, 0.85, 0.085, 0.085], [1.4, 1.0, 0.06, 0.06]])], 0.04);
-  if (!knot) return hair;
-  return (x, y, z) => {
-    let d = hair(x, y, z);
-    d = melt(d, roll(x, y, z, d + 0.04), 0.04);
-    return melt(d, knot(x, y, z), 0.025);
-  };
-}
-
-// Чёлка и косичка: ровная густая чёлка, волосы убраны назад - уши открыты,
+// Ракушка: ровная густая чёлка, волосы убраны назад - уши открыты,
 // перед ушами по пряди; сзади от макушки к шее - коса из четырёх шариков
-function bubbleBraidShape(covered) {
-  const cap = capOf(0.05, lineOf({ front: 0.95, burn: [1.2, 0.3, 0.14] }));
-  const fringe = covered ? null : strands([-0.66, -0.33, 0, 0.33, 0.66].map((a) => lockOn([
+function bubbleBraidShape() {
+  const edge = lineOf({ front: 0.95, burn: [1.2, 0.3, 0.14], tilt: templeDrop });
+  const cap = capOf(0.05, (angle) => {
+    const a = Math.abs(angle);
+    return edge(angle) + 0.30 * ramp(0.45, 0.72, a) * ramp(1.32, 1.03, a);
+  });
+  const fringe = strands([-0.66, -0.33, 0, 0.33, 0.66].map((a) => lockOn([
     [0.32, a * 0.4, -0.03, 0.075], [0.78, a * 0.88, 0.0, 0.075], [1.22, a, 0.0, 0.07],
   ])), 0.022);
   const sides = strands([-1, 1].map((s) => lockOn([[1.0, s * 1.12, -0.005, 0.045], [1.38, s * 1.18, 0.018, 0.04], [1.78, s * 1.15, 0.022, 0.013]])), 0.02);
-  const braid = balls([[1.0, 0.1], [1.27, 0.105], [1.53, 0.1], [1.78, 0.088]].map(([p, r]) => [...onSkull(toward(p, Math.PI - 0.3), r * 1.1), r]), 0.02);
+  const braid = balls([[1.0, 0.1], [1.27, 0.105], [1.53, 0.1], [1.78, 0.088]].map(([p, r]) => [...onSkull(toward(p, Math.PI), r * 1.1), r]), 0.02);
   return (x, y, z) => {
     let d = cap(x, y, z);
-    if (fringe) d = melt(d, carve(fringe(x, y, z, d + 0.022), y - 0.13, 0.012), 0.022);
+    d = melt(d, carve(fringe(x, y, z, d + 0.022), y - 0.13, 0.012), 0.022);
     d = melt(d, sides(x, y, z, d + 0.02), 0.02);
     return melt(d, braid(x, y, z), 0.02);
   };
 }
 
 // Боб с чёлкой: до плеч, кончики отогнуты наружу; густая чёлка до бровей, у
-// правой щеки - длинная прядь
-function flipBobShape(covered) {
+// обеих щёк по длинной пряди
+function flipBobShape() {
   const cap = hairDome();
   const ring = [];
   for (let i = 0; i < 11; i++) {
@@ -4447,62 +4456,42 @@ function flipBobShape(covered) {
     ]);
   }
   const locks = strands(ring, 0.04);
-  const fringe = covered ? null : strands([
-    ...[[-0.55, 0.13], [-0.2, 0.12], [0.15, 0.125], [0.5, 0.135]].map(([a, y]) => [
-      [0.04, 0.3, 0.1, 0.09], [...around(a * 0.62 + 0.03, 0.183, 0.31), 0.082], [...around(a, Math.sqrt(0.385 ** 2 - y * y), y), 0.06],
+  const fringe = strands([
+    ...[[-0.54, 0.13], [-0.18, 0.12], [0.18, 0.12], [0.54, 0.13]].map(([a, y]) => [
+      [0, 0.3, 0.1, 0.09], [...around(a * 0.62, 0.183, 0.31), 0.082], [...around(a, Math.sqrt(0.385 ** 2 - y * y), y), 0.06],
     ]),
-    lockOn([[0.55, -0.6, -0.02, 0.07], [1.05, -0.9, 0.02, 0.06], [1.5, -0.98, 0.03, 0.045], [1.85, -0.92, 0.03, 0.015]]),
+    ...[-1, 1].map((s) => lockOn([[0.55, s * 0.6, -0.02, 0.07], [1.05, s * 0.9, 0.02, 0.06],
+      [1.5, s * 0.98, 0.03, 0.045], [1.85, s * 0.92, 0.03, 0.015]])),
   ], 0.03);
-  const face = slab(0, -0.4, 0.55, 0.3, 0.66, 0.45, 0.13);
+  const face = faceCut({ top: (x) => 0.24 - 0.15 * ramp(0.12, 0.235, Math.abs(x)), half: 0.30, round: 0.075 });
   const hollow = blob(0, -0.42, -0.02, 0.35, 0.46, 0.35);
   return (x, y, z) => {
     let d = carve(cap(x, y, z), face(x, y, z), 0.04);
     d = melt(d, locks(x, y, z, d + 0.052), 0.04);
     d = carve(d, hollow(x, y, z), 0.04);
-    return fringe ? melt(d, fringe(x, y, z, d + 0.039), 0.03) : d;
+    return melt(d, fringe(x, y, z, d + 0.039), 0.03);
   };
 }
 
 // Пробор с прядью: короткие гладкие волосы, пробор справа, волосы зачёсаны
 // налево и назад; у левого виска падает длинная изогнутая прядь
-function sideLockShape(covered) {
+function sideLockShape() {
   const cap = capOf(0.065, lineOf({ front: 0.86, back: 2.0, burn: [1.22, 0.32, 0.13], nape: [2.0, 0.12, 0.3], sharp: true }));
   // Зачёсанные от пробора волосы поднимаются над левой половиной головы
   const swept = blob(0.07, 0.22, 0.02, 0.34, 0.22, 0.37);
   const part = grooveOn([[0.86, -0.5], [0.6, -0.62], [0.32, -0.85]], 0.065);
-  const lock = covered ? null : strands([lockOn([[0.74, 0.3, 0.035, 0.055], [1.04, 0.5, 0.05, 0.05], [1.34, 0.62, 0.045, 0.034], [1.62, 0.6, 0.035, 0.012]])], 0.025);
+  const lock = strands([lockOn([[0.74, 0.3, 0.035, 0.055], [1.04, 0.5, 0.05, 0.05], [1.34, 0.62, 0.045, 0.034], [1.62, 0.6, 0.035, 0.012]])], 0.025);
   return (x, y, z) => {
     let d = cap(x, y, z);
     if (d < 0.15) d = melt(d, smax(swept(x, y, z), d - 0.05, 0.04), 0.05);
     if (d < 0.1) d = carve(d, part(x, y, z, 0.03), 0.014);
-    return lock ? melt(d, lock(x, y, z, d + 0.025), 0.025) : d;
+    return melt(d, lock(x, y, z, d + 0.025), 0.025);
   };
 }
-
-// Волнистые вихры: короткая стрижка, на макушке - волны, спереди волна
-// поднята надо лбом. Бакенбарды острые
-function wavesShape(covered) {
-  const cap = capOf(0.045, lineOf({ front: 0.88, back: 2.0, burn: [1.22, 0.36, 0.13], nape: [2.0, 0.14, 0.3], sharp: true }));
-  const ridges = covered ? [] : [-0.5, -0.17, 0.17, 0.5].map((a0, i) => {
-    const points = [];
-    for (let j = 0; j <= 8; j++) {
-      const polar = 0.82 - j * 0.11, angle = a0 + 0.14 * Math.sin(j * 1.5 + i * 1.3);
-      points.push([...onSkull(toward(Math.abs(polar), polar < 0 ? angle + Math.PI : angle), 0.035 + (j === 0 ? 0.035 : 0)), 0.075]);
-    }
-    return points;
-  });
-  const waves = strands(ridges, 0.03, 2);
-  return (x, y, z) => {
-    const d = cap(x, y, z);
-    return ridges.length ? melt(d, waves(x, y, z, d + 0.03), 0.03) : d;
-  };
-}
-
-// ---------- кудри, волны, выбритые виски и шишки
 
 // Афро-пучок: волосы гладко зачёсаны к пышному кудрявому пучку на затылке
-const AFROPUFF = { high: [0.8, Math.PI], low: [1.85, Math.PI], back: [1.3, Math.PI] };
-const AFROPUFF_SIZE = { high: 0.24, low: 0.17, back: 0.21 };
+const AFROPUFF = { high: [0.8, Math.PI], low: [1.85, Math.PI], back: [1.3, Math.PI], kerchief: [2.25, Math.PI] };
+const AFROPUFF_SIZE = { high: 0.24, low: 0.17, back: 0.21, kerchief: 0.17 };
 
 function afroPuffShape(where) {
   const n = toward(...AFROPUFF[where]);
@@ -4519,51 +4508,27 @@ function afroPuffShape(where) {
 }
 
 // Кудряшки до плеч: мелкие тугие завитки, пробор посередине
-function coilsShape(covered) {
+function coilsShape() {
   const face = faceCut({ top: arch(0.23, 0.1, 0.29), half: 0.29, round: 0.12 });
   const base = volumeOf([0, -0.07, -0.03, 0.47, 0.51, 0.48], { face, length: lengthAround(-0.42, -0.46), hollow: blob(0, -0.52, -0.02, 0.34, 0.6, 0.3) });
-  const curls = curlyOver(base, [0, -0.03, -0.03], covered ? 380 : 520, 0.048, (p) => face(...p) > 0.03 && p[1] > -0.45);
-  const part = covered ? null : grooveOn([[0.82, 0.0], [0.5, 0.0], [0.2, 0.0]], 0.1, 0.03);
-  return part ? (x, y, z) => carve(curls(x, y, z), part(x, y, z, 0.05), 0.02) : curls;
+  const curls = curlyOver(base, [0, -0.03, -0.03], 520, 0.048, (p) => face(...p) > 0.03 && p[1] > -0.45);
+  const part = grooveOn([[0.82, 0.0], [0.5, 0.0], [0.2, 0.0]], 0.1, 0.03);
+  return (x, y, z) => carve(curls(x, y, z), part(x, y, z, 0.05), 0.02);
 }
 
-// Под короной, тиарой и бантом пышная причёска примята сверху - чтобы они
-// сидели на ней, а не тонули
-const pressed = (shape, top = 0.53) => (x, y, z) => smax(shape(x, y, z), y - top, 0.06);
-
-// Кудри набок: пышная копна до подбородка, кудрявая чёлка, слева - пышнее
-function maneShape(where) {
-  const face = faceCut({ top: arch(0.23, 0.1, 0.31), half: 0.31, round: 0.1 });
-  const base = volumeOf([0.07, 0.01, -0.03, 0.52, 0.47, 0.52], {
-    face, length: lengthAround(-0.29, -0.22, -0.16), hollow: blob(0, -0.42, -0.02, 0.36, 0.46, 0.36),
-  });
-  const curls = curlyOver(base, [0.05, 0.02, -0.02], where === 'covered' ? 120 : 130, 0.092, (p) => face(...p) > -0.03 && p[1] > -0.3);
-  return where === 'crowned' ? pressed(curls) : curls;
-}
-
-// Кудри с ободком: кудри до шеи, кудрявая чёлка, поверх - красный ободок. Под
-// ободком кудри примяты
-const HEADBAND = [[1.42, Math.PI / 2], [0.9, Math.PI / 2], [0.4, 0.6], [0.32, 0], [0.4, -0.6], [0.9, -Math.PI / 2], [1.42, -Math.PI / 2]];
-const headbandPath = () => HEADBAND.map(([polar, angle]) => onSkull(toward(polar, angle), 0.155));
-// Под шапкой ободка не видно, а корона, тиара и бант надеваются вместо него
-function headbandShape(where) {
+// Кудри до шеи с короткой чёлкой
+function curlsShape() {
   const face = faceCut({ top: arch(0.22, 0.1, 0.31), half: 0.31, round: 0.1 });
   const base = volumeOf([0, 0.06, -0.04, 0.5, 0.48, 0.51], { face, length: lengthAround(-0.05, -0.16), hollow: blob(0, -0.42, -0.02, 0.36, 0.46, 0.36) });
-  const curls = curlyOver(base, [0, 0.06, -0.03], 130, 0.085, (p) => face(...p) > -0.03 && p[1] > -0.2);
-  if (where === 'covered') return curls;
-  if (where === 'crowned') return pressed(curls);
-  const band = strands([headbandPath().map((p) => [...p, 0.05])], 0.01, 6);
-  return (x, y, z) => carve(curls(x, y, z), band(x, y, z, 0.1), 0.02);
+  return curlyOver(base, [0, 0.06, -0.03], 130, 0.085, (p) => face(...p) > -0.03 && p[1] > -0.2);
 }
 
-// Афро: большая круглая копна. Под шапкой - поменьше, под короной - примята сверху
-function afroShape(where) {
-  const drop = where === 'covered' ? [0, 0.0, -0.05, 0.52, 0.45, 0.52] : [0, 0.1, -0.06, 0.6, 0.58, 0.6];
+function afroShape() {
+  const drop = [0, 0.1, -0.06, 0.6, 0.58, 0.6];
   const face = faceCut({ top: arch(0.24, 0.1, 0.33), half: 0.33, round: 0.1 });
   const base = volumeOf(drop, { face, length: () => -0.22, hollow: blob(0, -0.44, -0.02, 0.36, 0.46, 0.36) });
-  const curly = curlyOver(base, [0, drop[1], drop[2]], where === 'covered' ? 130 : 150, where === 'covered' ? 0.09 : 0.11,
+  return curlyOver(base, [0, drop[1], drop[2]], 150, 0.11,
     (p) => face(...p) > -0.03 && p[1] > -0.25);
-  return where === 'crowned' ? pressed(curly) : curly;
 }
 
 // Длинные волосы прядями по кругу: от пробора вниз, length(angle) - докуда.
@@ -4588,10 +4553,10 @@ function longLocks({ count = 13, first = 1.05, length = () => -0.45, wave = 0, f
 
 // Волнистые: до плеч, пряди вьются, кончики острые. С чёлкой (bangs) - на лоб
 // падают волнистые пряди
-function wavyShape(covered, bangs = false) {
+function wavyShape(bangs = false) {
   const cap = hairDome();
   const locks = longLocks({ count: 15, length: lengthAround(-0.44, -0.52), wave: 0.11, widen: 0.12, thick: 0.115 });
-  const fringe = covered || !bangs ? null : strands([-0.56, -0.19, 0.19, 0.56].map((a, i) => {
+  const fringe = !bangs ? null : strands([-0.56, -0.19, 0.19, 0.56].map((a, i) => {
     const points = [];
     for (let j = 0; j <= 4; j++) {
       const s = j / 4;
@@ -4611,40 +4576,9 @@ function wavyShape(covered, bangs = false) {
   };
 }
 
-// Хвост набок: пробор справа, волосы зачёсаны назад и собраны низко за левым
-// ухом; волнистый хвост спадает на плечо
-const SIDETAIL_TIE = [1.72, Math.PI - 0.75];
-function sideTailShape() {
-  const tie = onSkull(toward(...SIDETAIL_TIE), 0.03);
-  const path = [tie, [0.33, -0.27, -0.33], [0.4, -0.45, -0.28], [0.43, -0.62, -0.2], [0.4, -0.76, -0.12]];
-  const middle = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)));
-  const tail = [0, 1, 2].map((j) => {
-    const points = [];
-    for (let i = 0; i <= 12; i++) {
-      const s = i / 12, p = middle.getPoint(s);
-      const radius = 0.085 + 0.06 * Math.sin(Math.min(1, s * 1.6) * Math.PI / 2) - 0.12 * s ** 3;
-      const wave = 0.05 * Math.sin(s * 9 + j * 2.1);
-      points.push([p.x + wave + (j - 1) * 0.035 * s, p.y, p.z + (j - 1) * 0.045 * s, Math.max(0.018, radius * 0.7)]);
-    }
-    return points;
-  });
-  const locks = strands(tail, 0.03, 2);
-  const hair = combed(allAround(13), toward(...SIDETAIL_TIE));
-  const part = grooveOn([[0.92, -0.45], [0.6, -0.55], [0.32, -0.75]], 0.055);
-  const cap = sleek(0.035, combedLine);
-  return (x, y, z) => {
-    let d = cap(x, y, z);
-    d = melt(d, hair(x, y, z, d + 0.03), 0.03);
-    if (d < 0.1) d = carve(d, part(x, y, z, 0.03), 0.014);
-    return melt(d, locks(x, y, z, d + 0.03), 0.03);
-  };
-}
-
 // Выбритый висок: слева висок выбрит, длинные волосы с макушки зачёсаны
 // направо и падают до подбородка острыми прядями
-// Выбрито округлое место вокруг левого уха
-const UNDERCUT_SIDE = (angle, polar) => (Math.hypot((angle - 1.7) / 0.95, (polar - 1.48) / 0.6) - 1) * 0.55;
-function undercutShape(covered) {
+function undercutShape() {
   const base = lineOf({ front: 0.86 });
   // Слева (у выбритого виска) волосы кончаются высоко, над виском
   const cap = capOf(0.08, (a) => {
@@ -4652,39 +4586,13 @@ function undercutShape(covered) {
     return base(a) + (0.98 - base(a)) * near;
   });
   // Справа длинные пряди с макушки падают до подбородка, закрывая ухо
-  const locks = covered ? null : strands([-0.4, -0.78, -1.16, -1.54, -1.92].map((a, i) => lockOn([
+  const locks = strands([-0.4, -0.78, -1.16, -1.54, -1.92].map((a, i) => lockOn([
     [0.5, a * 0.6, 0.0, 0.085], [1.05, a, 0.045, 0.085], [1.62, a - 0.08, 0.045, 0.062],
     [2.08 + (i % 2) * 0.1, a - 0.1, 0.035, 0.014],
   ])), 0.03);
   return (x, y, z) => {
     const d = cap(x, y, z);
-    return locks ? melt(d, locks(x, y, z, d + 0.03), 0.03) : d;
-  };
-}
-
-// Полупучок: прямые волосы до подбородка с острыми кончиками, ушки открыты,
-// на макушке - маленькая шишка с хохолком (под короной - на затылке, под
-// шапкой её нет)
-function halfUpShape(where) {
-  const covered = where === 'covered';
-  const cap = hairDome();
-  const ring = [];
-  for (const a of [1.15, 1.95, 2.3, 2.65, 3.0, 3.28, 3.63, 3.98, 4.33, 5.13]) {
-    const end = -0.27 - 0.04 * (ring.length % 2);
-    ring.push([[...around(a, 0.2, 0.2), 0.1], [...around(a, 0.37, 0.0), 0.1], [...around(a, 0.4, end * 0.6), 0.09], [...around(a, 0.41, end), 0.02]]);
-  }
-  const locks = strands(ring, 0.035);
-  const knot = covered ? null : knotShape(where === 'crowned' ? [1.2, Math.PI] : [0.45, Math.PI], 0.09);
-  const face = slab(0, -0.4, 0.55, 0.3, 0.64, 0.45, 0.13);
-  const ears = slab(0, -0.12, -0.02, 0.6, 0.11, 0.12, 0.08);
-  const hollow = blob(0, -0.42, -0.02, 0.35, 0.46, 0.35);
-  const part = grooveOn([[0.95, 0.02], [0.55, 0.0], [0.3, 0.0]], 0.055);
-  return (x, y, z) => {
-    let d = carve(carve(cap(x, y, z), face(x, y, z), 0.04), ears(x, y, z), 0.04);
-    d = melt(d, locks(x, y, z, d + 0.045), 0.035);
-    d = carve(d, hollow(x, y, z), 0.04);
-    if (d < 0.1) d = carve(d, part(x, y, z, 0.03), 0.014);
-    return knot ? melt(d, knot(x, y, z), 0.02) : d;
+    return melt(d, locks(x, y, z, d + 0.03), 0.03);
   };
 }
 
@@ -4719,16 +4627,15 @@ function sideCutShape() {
 
 // Кудрявый андеркат: виски и затылок выбриты, сверху - шапка кудрей, кудри
 // чуть свисают на лоб
-const CURLTOP_SHAVED = (angle, polar) => smax(0.95 - polar + 0.25 * ramp(1.2, 0, Math.abs(angle)), 0.75 - Math.abs(angle), 0.1);
-function curlTopShape(covered) {
+function curlTopShape() {
   const top = blob(0, 0.2, -0.03, 0.4, 0.27, 0.43);
-  const keep = (p) => p[1] > (covered ? 0.05 : 0.12) && !(p[2] > 0.2 && p[1] < 0.18);
-  return curlyOver(top, [0, 0.1, -0.03], covered ? 70 : 110, 0.075, keep);
+  const keep = (p) => p[1] > 0.12 && !(p[2] > 0.2 && p[1] < 0.18);
+  return curlyOver(top, [0, 0.1, -0.03], 110, 0.075, keep);
 }
 
 // Чёлка на глаз: каре до подбородка с острыми кончиками; длинная чёлка с
 // пробора справа падает наискосок на левый глаз
-function emoShape(covered) {
+function emoShape() {
   const cap = hairDome();
   const ring = [];
   for (let i = 0; i < 11; i++) {
@@ -4736,65 +4643,36 @@ function emoShape(covered) {
     ring.push([[...around(a, 0.2, 0.2), 0.1], [...around(a, 0.37, 0.0), 0.1], [...around(a, 0.4, end * 0.6), 0.09], [...around(a, 0.4, end), 0.02]]);
   }
   const locks = strands(ring, 0.035);
-  const fringe = covered ? null : strands([[-0.4, 0.06], [-0.05, 0.3], [0.3, 0.52]].map(([a, b], i) => lockOn([
+  const fringe = strands([[-0.4, 0.06], [-0.05, 0.3], [0.3, 0.52]].map(([a, b], i) => lockOn([
     [0.35, -0.7, -0.03, 0.08], [0.8, a, 0.0, 0.075], [1.25 + i * 0.12, b, 0.02, 0.05], [1.5 + i * 0.12, b + 0.06, 0.03, 0.014],
   ])), 0.03);
-  const face = slab(0, -0.4, 0.55, 0.3, 0.645, 0.45, 0.13);
+  // Сплошная линия под косой чёлкой спускается к боковым прядям.
+  const face = faceCut({ top: (x) => 0.245 - 0.32 * ramp(0.025, 0.20, x), half: 0.30, round: 0.09 });
   const hollow = blob(0, -0.42, -0.02, 0.35, 0.46, 0.35);
   return (x, y, z) => {
     let d = carve(cap(x, y, z), face(x, y, z), 0.04);
     d = melt(d, locks(x, y, z, d + 0.045), 0.035);
     d = carve(d, hollow(x, y, z), 0.04);
-    return fringe ? melt(d, fringe(x, y, z, d + 0.03), 0.03) : d;
-  };
-}
-
-// Взъерошенные: короткая стрижка, надо лбом торчат острые вихры
-const TUFTS = [[0.55, -0.5, 0.95, -0.62, 0.52, 0.12], [0.45, -0.15, 0.82, -0.2, 0.55, 0.125], [0.45, 0.2, 0.84, 0.28, 0.54, 0.125],
-  [0.58, 0.55, 0.95, 0.75, 0.52, 0.115], [0.3, 0.95, 0.5, 1.25, 0.55, 0.11], [0.3, -0.95, 0.5, -1.25, 0.55, 0.11]];
-function tuftsShape(covered) {
-  const cap = capOf(0.055, lineOf({ front: 0.88, back: 2.0, burn: [1.22, 0.38, 0.12], nape: [2.0, 0.16, 0.25], sharp: true }));
-  // Вихры короче и толще шипов «торчком», кончик не такой острый
-  const tufts = covered ? null : strands(TUFTS.map((s) => spikeOf(s).map(([x, y, z, r], i) => [x, y, z, i === 2 ? 0.03 : r * (i ? 1.15 : 1)])), 0.03);
-  return (x, y, z) => {
-    const d = cap(x, y, z);
-    return tufts ? melt(d, tufts(x, y, z, d + 0.03), 0.03) : d;
-  };
-}
-
-// Шишка: короткие волосы гладко зачёсаны назад, к маленькой шишке с хохолком
-// на макушке. Бакенбарды острые
-const TOPKNOT = { high: [0.55, Math.PI], back: [1.2, Math.PI] };
-function topKnotShape(where) {
-  const n = toward(...TOPKNOT[where === 'back' ? 'back' : 'high']);
-  const line = lineOf({ front: 0.9, back: 2.0, burn: [1.22, 0.36, 0.12], nape: [2.0, 0.14, 0.25], sharp: true });
-  const cap = capOf(0.04, line);
-  const hair = combed(allAround(12), n, { thick: 0.055, top: 0.055, line });
-  const knot = where === 'covered' ? null : knotShape(TOPKNOT[where === 'back' ? 'back' : 'high'], 0.095);
-  return (x, y, z) => {
-    let d = cap(x, y, z);
-    d = melt(d, hair(x, y, z, d + 0.03), 0.03);
-    return knot ? melt(d, knot(x, y, z), 0.02) : d;
+    return melt(d, fringe(x, y, z, d + 0.03), 0.03);
   };
 }
 
 // ------------------------------------------------------------------ все причёски
 
-// Как строится каждая причёска. fit: covered - под шапкой (без чёлки и
-// всего, что торчит вверх), crowned - под украшением на макушке (CROWNING):
-// без торчащих вверх прядей, пучки - на затылке; crowded - на макушке рожки
-// или ушки; colors - цвета фигурки (ёжик выбритых висков - с кожей)
+// Под убором (covered) и украшением (crowned) можно переложить пучок и
+// верхние шипы. Чёлки и боковые пряди остаются в модели при любой посадке.
+// crowded - на макушке рожки или ушки.
 const HAIRSTYLES = {
   'bald': () => {},
   'short': (head, color, { covered }) =>
     sculptHair(head, `crop|${covered}`, color, () => cropShape(covered), [-0.5, -0.24, -0.52, 0.5, 0.5, 0.5]),
-  'long': (head, color, { covered }) =>
-    sculptHair(head, `long|${covered}`, color, () => longShape(covered), [-0.58, -0.68, -0.58, 0.58, 0.52, 0.54]),
-  'bob': (head, color, { covered }) =>
-    sculptHair(head, `bob|${covered}`, color, () => bobShape(covered), [-0.58, -0.44, -0.58, 0.58, 0.52, 0.54]),
-  'mohawk': (head, color, { covered, crowned }) => {
-    if (covered || crowned) return hairCap(head, color, 0.36 * Math.PI);
-    sculptHair(head, 'mohawk', color, mohawkShape, [-0.12, 0, -0.58, 0.12, 0.68, 0.6], underSkin, 0.018);
+  'long': (head, color) =>
+    sculptHair(head, 'long', color, longShape, [-0.58, -0.68, -0.58, 0.58, 0.52, 0.54]),
+  'bob': (head, color) =>
+    sculptHair(head, 'bob', color, bobShape, [-0.58, -0.44, -0.58, 0.58, 0.52, 0.54]),
+  'mohawk': (head, color, { cover }) => {
+    const hat = cover === 'crown' || cover === 'tiara' ? cover : null;
+    sculptHair(head, `mohawk|${hat}`, color, () => mohawkShape(hat), [-0.12, 0, -0.58, 0.12, 0.68, 0.6], underSkin, 0.018);
   },
   'spiky': (head, color, { covered, crowned, crowded }) => {
     const low = crowned || crowded;
@@ -4812,108 +4690,142 @@ const HAIRSTYLES = {
     const tie = torus(head, 0.07, 0.035, mat('#e5484d'), ...at);
     tie.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...along));
   },
-  // гладкие: пучок, грибок, волна, коса, боб, пробор, вихры
-  'topbun': (head, color, { covered, crowned }) => {
-    const where = covered ? 'low' : crowned ? 'back' : 'high';
-    sculptHair(head, `topbun|${where}`, color, () => bunShape(where, { spot: TOPBUN, sizes: TOPBUN_SIZE, wisps: false, nape: true }),
-      [-0.48, -0.42, -0.66, 0.48, 0.64, 0.36]);
-  },
   'mushroom': (head, color, { covered }) =>
     sculptHair(head, `mushroom|${covered}`, color, () => mushroomShape(covered), [-0.56, -0.3, -0.56, 0.56, 0.56, 0.56]),
-  'sweep': (head, color, { covered }) =>
-    sculptHair(head, `sweep|${covered}`, color, () => sweepShape(covered), [-0.56, -0.32, -0.56, 0.56, 0.54, 0.56]),
-  'bubblebraid': (head, color, { covered }) =>
-    sculptHair(head, `bubblebraid|${covered}`, color, () => bubbleBraidShape(covered), [-0.48, -0.32, -0.6, 0.48, 0.48, 0.52]),
-  'flipbob': (head, color, { covered }) =>
-    sculptHair(head, `flipbob|${covered}`, color, () => flipBobShape(covered), [-0.62, -0.5, -0.62, 0.62, 0.52, 0.54]),
-  'sidelock': (head, color, { covered }) =>
-    sculptHair(head, `sidelock|${covered}`, color, () => sideLockShape(covered), [-0.5, -0.3, -0.52, 0.52, 0.5, 0.5]),
-  'waves': (head, color, { covered }) =>
-    sculptHair(head, `waves|${covered}`, color, () => wavesShape(covered), [-0.5, -0.3, -0.52, 0.5, 0.52, 0.52]),
-  // кудри, волны, выбритые виски и шишки
-  'afropuff': (head, color, { covered, crowned }) => {
-    const where = covered ? 'low' : crowned ? 'back' : 'high';
-    sculptHair(head, `afropuff|${where}`, color, () => afroPuffShape(where), [-0.5, -0.36, -0.86, 0.5, 0.8, 0.4], underSkin, 0.0225);
+  'bubblebraid': (head, color) =>
+    sculptHair(head, 'bubblebraid', color, bubbleBraidShape, [-0.48, -0.32, -0.65, 0.48, 0.48, 0.52]),
+  'flipbob': (head, color) =>
+    sculptHair(head, 'flipbob', color, flipBobShape, [-0.62, -0.5, -0.62, 0.62, 0.52, 0.54]),
+  'sidelock': (head, color) =>
+    sculptHair(head, 'sidelock', color, sideLockShape, [-0.5, -0.3, -0.52, 0.52, 0.5, 0.5]),
+  // кудри, волны и асимметричные стрижки
+  'afropuff': (head, color, { covered, crowned, cover }) => {
+    // У платка узел лежит на затылке. Пучок собирается ниже узла и выходит
+    // целым из-под подогнутого края.
+    const where = cover === 'kerchief' ? 'kerchief' : covered ? 'low' : crowned ? 'back' : 'high';
+    sculptHair(head, `afropuff|${where}`, color, () => afroPuffShape(where), [-0.5, where === 'kerchief' ? -0.56 : -0.36, -0.86, 0.5, 0.8, 0.4], underSkin, 0.0225);
   },
-  'coils': (head, color, { covered }) =>
-    sculptHair(head, `coils|${covered}`, color, () => coilsShape(covered), [-0.58, -0.54, -0.6, 0.58, 0.56, 0.54], underSkin, 0.02),
-  'mane': (head, color, fit) => {
-    const where = variantOf(fit);
-    sculptHair(head, `mane|${where}`, color, () => maneShape(where), [-0.68, -0.4, -0.68, 0.7, 0.68, 0.62], underSkin, 0.0225);
-  },
-  'headband': (head, color, fit) => {
-    const where = variantOf(fit);
-    sculptHair(head, `headband|${where}`, color, () => headbandShape(where), [-0.64, -0.3, -0.66, 0.64, 0.66, 0.6], underSkin, 0.0225);
-    if (where === 'plain') strand(head, 'headband', headbandPath(), 0.04, 0.04, mat('#e5484d', { rough: 0.6 }), { segments: 30, radial: 10 });
-  },
-  'afro': (head, color, fit) => {
-    const where = variantOf(fit);
-    sculptHair(head, `afro|${where}`, color, () => afroShape(where), [-0.78, -0.36, -0.8, 0.78, 0.84, 0.66], underSkin, 0.025);
-  },
-  'wavy': (head, color, { covered }) =>
-    sculptHair(head, `wavy|${covered}`, color, () => wavyShape(covered), [-0.6, -0.7, -0.62, 0.6, 0.52, 0.56]),
-  'sidetail': (head, color) =>
-    sculptHair(head, 'sidetail', color, sideTailShape, [-0.48, -0.86, -0.52, 0.58, 0.5, 0.46]),
-  'wavybangs': (head, color, { covered }) =>
-    sculptHair(head, `wavybangs|${covered}`, color, () => wavyShape(covered, true), [-0.6, -0.7, -0.62, 0.6, 0.52, 0.56]),
-  'undercut': (head, color, { covered, colors }) => {
-    sculptHair(head, `undercut|${covered}`, color, () => undercutShape(covered), [-0.56, -0.34, -0.56, 0.56, 0.56, 0.56]);
-    sculptHair(head, 'undercut-side', stubbleColor(colors), () => stubbleShape(UNDERCUT_SIDE), [0, -0.3, -0.48, 0.48, 0.42, 0.42], underSkin, 0.02);
-  },
-  'halfup': (head, color, fit) => {
-    const where = variantOf(fit);
-    sculptHair(head, `halfup|${where}`, color, () => halfUpShape(where), [-0.56, -0.4, -0.62, 0.56, 0.68, 0.54]);
-  },
+  'coils': (head, color) =>
+    sculptHair(head, 'coils', color, coilsShape, [-0.58, -0.54, -0.6, 0.58, 0.56, 0.54], underSkin, 0.02),
+  'headband': (head, color) =>
+    sculptHair(head, 'curls', color, curlsShape, [-0.64, -0.3, -0.66, 0.64, 0.66, 0.6], underSkin, 0.0225),
+  'afro': (head, color) =>
+    sculptHair(head, 'afro', color, afroShape, [-0.78, -0.36, -0.8, 0.78, 0.84, 0.66], underSkin, 0.025),
+  'wavy': (head, color) =>
+    sculptHair(head, 'wavy', color, wavyShape, [-0.6, -0.7, -0.62, 0.6, 0.52, 0.56]),
+  'wavybangs': (head, color) =>
+    sculptHair(head, 'wavybangs', color, () => wavyShape(true), [-0.6, -0.7, -0.62, 0.6, 0.52, 0.56]),
+  'undercut': (head, color) =>
+    sculptHair(head, 'undercut', color, undercutShape, [-0.56, -0.34, -0.56, 0.56, 0.56, 0.56]),
   'straight': (head, color) =>
     sculptHair(head, 'straight', color, straightShape, [-0.58, -0.74, -0.62, 0.58, 0.52, 0.56]),
   'sidecut': (head, color) =>
     sculptHair(head, 'sidecut', color, sideCutShape, [-0.5, -0.3, -0.52, 0.5, 0.5, 0.5]),
-  'curltop': (head, color, { covered, colors }) => {
-    sculptHair(head, `curltop|${covered}`, color, () => curlTopShape(covered), [-0.56, -0.12, -0.56, 0.56, 0.62, 0.56], underSkin, 0.0225);
-    sculptHair(head, 'curltop-sides', stubbleColor(colors), () => stubbleShape(CURLTOP_SHAVED), [-0.48, -0.3, -0.48, 0.48, 0.42, 0.42], underSkin, 0.02);
-  },
-  'emo': (head, color, { covered }) =>
-    sculptHair(head, `emo|${covered}`, color, () => emoShape(covered), [-0.58, -0.42, -0.58, 0.58, 0.52, 0.56]),
-  'tufts': (head, color, { covered }) =>
-    sculptHair(head, `tufts|${covered}`, color, () => tuftsShape(covered), [-0.52, -0.3, -0.54, 0.52, 0.66, 0.6]),
-  'topknot': (head, color, { covered, crowned }) => {
-    const where = covered ? 'covered' : crowned ? 'back' : 'high';
-    sculptHair(head, `topknot|${where}`, color, () => topKnotShape(where), [-0.5, -0.3, -0.62, 0.5, 0.7, 0.5]);
-  },
+  'curltop': (head, color) =>
+    sculptHair(head, 'curltop', color, curlTopShape, [-0.56, -0.12, -0.56, 0.56, 0.62, 0.56], underSkin, 0.0225),
+  'emo': (head, color) =>
+    sculptHair(head, 'emo', color, emoShape, [-0.58, -0.42, -0.58, 0.58, 0.52, 0.56]),
 };
 
-// Вариант причёски: под шапкой, под украшением на макушке или как есть
-function variantOf({ covered, crowned }) {
-  return covered ? 'covered' : crowned ? 'crowned' : 'plain';
-}
-
 function buildHair(head, style, color, fit) {
+  if (fit.cover === 'panda_hood' && (style === 'headband' || style === 'afro')) return;
   (HAIRSTYLES[style] || HAIRSTYLES.short)(head, color, fit);
 }
 
-// hairStyle - причёска под убором. Лысина: то, что лежит поверх причёски
-// (бант, тиара), садится ниже; на пышной причёске украшения на макушке -
-// выше, наушники - шире, а цветок - поверх прядей (HAIR_FIT).
+// Расстояние от точки в координатах головы вдоль оси до внешней поверхности
+// волос или кожи. Одна и та же причёска в гардеробе и на миниатюрах
+// использует общую геометрию: её посадку достаточно измерить один раз.
+function headContact(hair, key, measure) {
+  const meshes = [];
+  hair.updateWorldMatrix(true, true);
+  hair.traverse((mesh) => { if (mesh.isMesh) meshes.push(mesh); });
+  const back = hair.matrixWorld.clone().invert();
+  const shape = meshes.map((m) => [m.geometry.uuid, ...back.clone().multiply(m.matrixWorld).elements].join(',')).join('|');
+  return cached(`contact|${key}|${shape}`, () => {
+    const ray = new THREE.Raycaster();
+    return measure((point, axis, maxLift = Infinity) => {
+      // Пересечение с эллипсоидом кожи - опора для лысины и выбритых висков.
+      const a = axis.toArray().map((v, i) => v / SKULL[i]);
+      const p = point.toArray().map((v, i) => v / SKULL[i]);
+      const aa = a.reduce((sum, v) => sum + v * v, 0);
+      const ap = a.reduce((sum, v, i) => sum + v * p[i], 0);
+      const pp = p.reduce((sum, v) => sum + v * v, -1);
+      const skin = (Math.sqrt(Math.max(0, ap * ap - aa * pp)) - ap) / aa;
+      ray.set(point.clone().addScaledVector(axis, 1.5).applyMatrix4(hair.matrixWorld),
+        axis.clone().negate().transformDirection(hair.matrixWorld));
+      for (const hit of ray.intersectObjects(meshes, false)) {
+        const h = hit.point.applyMatrix4(back).sub(point).dot(axis);
+        if (h <= skin) break;
+        if (h <= skin + maxLift) return h;
+      }
+      return skin;
+    });
+  });
+}
+
+// Среди соседних участков виска выбираем тот, к которому прилегает весь
+// цветок. Шесть точек под лепестками дают наклон заколки и учитывают даже
+// выступающие кудри и шипы; в центре остаётся крепление.
+function flowerSeat(hair) {
+  return headContact(hair, 'flower', (height) => {
+    let best = null;
+    for (const [polar, angle] of [[0.93, 0.88], [1.06, 0.94], [0.85, 0.73], [0.99, 0.7]]) {
+      const normal = new THREE.Vector3(...toward(polar, angle));
+      const root = new THREE.Vector3(...onSkull(normal.toArray()));
+      const across = new THREE.Vector3(normal.z, 0, -normal.x).normalize();
+      const up = new THREE.Vector3().crossVectors(normal, across);
+      const center = height(root, normal);
+      const radius = 0.105;
+      const samples = Array.from({ length: 6 }, (_, i) => {
+        const a = i * Math.PI / 3, x = Math.cos(a), y = Math.sin(a);
+        const p = root.clone().addScaledVector(across, radius * x).addScaledVector(up, radius * y);
+        return { x, y, h: height(p, normal) };
+      });
+      const slope = (key) => THREE.MathUtils.clamp(samples.reduce((sum, s) => sum + s.h * s[key], 0) / (3 * radius), -0.7, 0.7);
+      const dx = slope('x'), dy = slope('y');
+      const levels = [center, ...samples.map((s) => s.h - radius * (dx * s.x + dy * s.y))];
+      const high = Math.max(...levels), score = high - Math.min(...levels);
+      if (!best || score < best.score) {
+        const z = normal.clone().addScaledVector(across, -dx).addScaledVector(up, -dy).normalize();
+        const x = new THREE.Vector3().crossVectors(up, z).normalize();
+        best = { score, position: root.clone().addScaledVector(normal, high + 0.006),
+          rotation: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z)) };
+      }
+    }
+    return best;
+  });
+}
+
+// Зубцы и камни тиары растут из одной дуги, проложенной по поверхности
+// причёски от виска до виска. Ушки остаются за концами дуги.
+function tiaraSeat(hair, ears) {
+  const end = ears ? 1.31 : 1.68;
+  return headContact(hair, `tiara|${end}`, (height) => {
+    const rows = Array.from({ length: 25 }, (_, i) => {
+      const u = (i - 12) / 12;
+      const polar = 0.76 + 0.55 * u * u;
+      const dir = new THREE.Vector3(...toward(polar, u * end));
+      return { dir, r: height(new THREE.Vector3(), dir) };
+    });
+    return rows.map(({ dir, r }, i) => {
+      const smooth = (rows[Math.max(0, i - 1)].r + 2 * r + rows[Math.min(24, i + 1)].r) / 4;
+      return dir.multiplyScalar(Math.max(r - 0.006, smooth) + 0.006).toArray();
+    });
+  });
+}
+
 // extra - украшение (head_extra): с рожками бант съезжает назад, за них.
 // topEars - на макушке ушки (TOP_EARS): бант тоже съезжает за них, а дужка
 // наушников наклоняется вперёд - перед ними. rule - как под убором прижаты
 // волосы (у красной банданы - по причёске, bandFit: по нему лежит лента)
-function buildHeadwear(head, item, colors, hairStyle = 'short', extra = null, topEars = false, rule = null) {
+function buildHeadwear(head, item, colors, hairStyle, extra, ears, rule, hair) {
   const fit = HAIR_FIT[hairStyle] || {};
-  const lift = hairStyle === 'bald' ? -0.045 : (fit.lift && fit.lift[item.style]) || 0;
   const wide = fit.wide || 1;
+  const topEars = TOP_EARS.has(ears);
   const color = item.color || '#e5484d';
   const accent = item.accent || shade(color, 0.7);
   const m = mat(color);
   switch (item.style) {
-    case 'beanie': {
-      const d = dome(head, R * 1.13, 0.52 * Math.PI, m, 0.02);
-      d.scale.set(1, 0.95, 1);
-      const band = torus(head, R * 1.1, 0.06, mat(shade(color, 0.85)), 0, 0.03, 0);
-      band.rotation.x = Math.PI / 2;
-      sphere(head, 0.11, mat('#f4f1ea', { rough: 0.95 }), 0, R * 1.1 + 0.07, 0, 10);
-      break;
-    }
     case 'cowboy': {
       cylinder(head, 0.64, 0.64, 0.035, m, 0, 0.2, 0, 36);
       cylinder(head, 0.27, 0.32, 0.3, m, 0, 0.36, 0, 28);
@@ -4928,12 +4840,26 @@ function buildHeadwear(head, item, colors, hairStyle = 'short', extra = null, to
     }
     case 'crown': {
       const gold = mat(color, { metal: 0.55, rough: 0.3 });
-      const y = R * 0.9 + lift;
-      cylinder(head, 0.31, 0.29, 0.14, gold, 0, y, 0, 10);
+      // Жёсткий обод всегда по центру макушки. Высоту определяют волосы
+      // или кожа под нижним краем по всей окружности.
+      const crown = new THREE.Group();
+      crown.position.y = headContact(hair, 'crown', (height) => {
+        const up = new THREE.Vector3(0, 1, 0);
+        const rim = Array.from({ length: 32 }, (_, i) => {
+          const a = i * Math.PI / 16;
+          return height(new THREE.Vector3(0.284 * Math.sin(a), 0, 0.284 * Math.cos(a)), up);
+        }).sort((a, b) => a - b);
+        return rim[24] - 0.012;
+      });
+      head.add(crown);
+      // Сквозной золотой обод: в центре остаётся видна причёска.
+      place(crown, cached('crown-rim', () => new THREE.LatheGeometry(
+        [[0.267, 0], [0.29, 0], [0.31, 0.14], [0.285, 0.14], [0.267, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 32)), gold);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        cone(head, 0.07, 0.2, gold, Math.sin(a) * 0.29, y + 0.16, Math.cos(a) * 0.29, 6);
-        sphere(head, 0.045, mat(i % 2 ? '#4f7fe0' : accent, { rough: 0.25 }), Math.sin(a) * 0.31, y, Math.cos(a) * 0.31, 6);
+        cone(crown, 0.07, 0.2, gold, Math.sin(a) * 0.29, 0.234, Math.cos(a) * 0.29, 6);
+        const gem = i === 0 ? '#a453d8' : i % 2 ? '#4f7fe0' : accent;
+        sphere(crown, 0.045, mat(gem, { rough: 0.25 }), Math.sin(a) * 0.31, 0.07, Math.cos(a) * 0.31, 6);
       }
       break;
     }
@@ -4949,10 +4875,10 @@ function buildHeadwear(head, item, colors, hairStyle = 'short', extra = null, to
       break;
     }
     case 'flower': {
-      // Цветок за ухом: лепестки вокруг жёлтой серединки, смотрит вперёд-вбок
       const flower = new THREE.Group();
-      flower.position.set(...(fit.flower || [0.3, 0.26, 0.2]));
-      flower.lookAt(new THREE.Vector3(0.9, 0.5, 1.2).add(flower.position));
+      const seat = flowerSeat(hair);
+      flower.position.copy(seat.position);
+      flower.quaternion.copy(seat.rotation);
       head.add(flower);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
@@ -4964,15 +4890,11 @@ function buildHeadwear(head, item, colors, hairStyle = 'short', extra = null, to
     }
     case 'beret': {
       // Мягкий плоский блин, сдвинутый набок, ободок и хвостик сверху
-      const beret = new THREE.Group();
-      beret.position.set(0.04, R * 0.62, -0.03);
-      beret.rotation.set(-0.12, 0, -0.24);
-      head.add(beret);
-      const top = sphere(beret, 0.5, mat(color, { rough: 0.97 }), 0, 0.05, 0, 20);
+      const top = sphere(head, 0.5, mat(color, { rough: 0.97 }), 0, 0.05, 0, 20);
       top.scale.set(0.94, 0.3, 0.92);
-      const band = torus(beret, R * 0.88, 0.035, mat(accent, { rough: 0.95 }), 0, -0.04, 0);
+      const band = torus(head, R * 0.88, 0.035, mat(accent, { rough: 0.95 }), 0, -0.04, 0);
       band.rotation.x = Math.PI / 2;
-      cylinder(beret, 0.012, 0.02, 0.07, mat(accent), 0, 0.22, 0, 8);
+      cylinder(head, 0.012, 0.02, 0.07, mat(accent), 0, 0.22, 0, 8);
       break;
     }
     case 'witch': {
@@ -4991,33 +4913,26 @@ function buildHeadwear(head, item, colors, hairStyle = 'short', extra = null, to
       break;
     }
     case 'tiara': {
-      // Тонкий обруч поверх волос, спереди - зубцы и камень
       const metal = mat(color, { metal: 0.7, rough: 0.28 });
-      const tiara = new THREE.Group();
-      tiara.position.set(0, R * 0.7 + lift, 0.03);
-      tiara.rotation.x = -0.32;
-      head.add(tiara);
-      const ring = torus(tiara, 0.31, 0.022, metal, 0, 0, 0);
-      ring.rotation.x = Math.PI / 2;
+      const arc = tiaraSeat(hair, ears);
+      piping(head, `tiara|${arc}`, arc, 0.018, metal);
       for (let i = -3; i <= 3; i++) {
-        const a = i * 0.3;
+        const [x, y, z] = arc[12 + 2 * i];
         const height = 0.09 + (3 - Math.abs(i)) * 0.05;
-        cone(tiara, i ? 0.028 : 0.036, height, metal, Math.sin(a) * 0.31, height / 2, Math.cos(a) * 0.31, 6);
-        if (i % 2 === 0) sphere(tiara, 0.021, glow(accent, 0.6), Math.sin(a) * 0.31, height + 0.012, Math.cos(a) * 0.31, 8);
+        cone(head, i ? 0.028 : 0.036, height, metal, x, y + height / 2, z, 6);
+        if (i % 2 === 0) sphere(head, 0.021, glow(accent, 0.6), x, y + height + 0.012, z, 8);
       }
-      sphere(tiara, 0.048, glow(accent, 0.7), 0, 0.06, 0.325, 12);
+      const [x, y, z] = arc[12];
+      sphere(head, 0.048, glow(accent, 0.7), x, y + 0.044, z + 0.012, 12);
       break;
     }
     case 'bow': {
       // Большой бант на макушке: две петли, узелок и хвостики
       const bow = new THREE.Group();
-      if ((extra && extra.style === 'horns') || topEars) {
-        bow.position.set(0, R * 0.98 + lift, -0.25);
-        bow.rotation.x = -0.95;
-      } else {
-        bow.position.set(0, R * 1.1 + lift, -0.1);
-        bow.rotation.x = -0.45;
-      }
+      const behind = (extra && extra.style === 'horns') || topEars;
+      const z = behind ? -0.25 : -0.1;
+      bow.position.set(0, headContact(hair, `bow|${z}`, (height) => height(new THREE.Vector3(0, 0, z), new THREE.Vector3(0, 1, 0))) + 0.022, z);
+      bow.rotation.x = behind ? -0.95 : -0.45;
       head.add(bow);
       const cloth = mat(color, { rough: 0.35, metal: 0.05 });
       for (const s of [-1, 1]) {
@@ -5036,7 +4951,7 @@ function buildHeadwear(head, item, colors, hairStyle = 'short', extra = null, to
       pandaHood(head, item);
       break;
     case 'bandana':
-      bandana(head, item, rule && rule.band ? rule : bandFit(null));
+      bandana(head, item, rule);
       break;
     case 'kerchief':
       kerchief(head, item);
@@ -5164,8 +5079,20 @@ function bandanaEnd(g, material, x, y, z, rotation, { length = BANDANA_END.lengt
 const BAND = { half: 0.056, thick: 0.028, steps: 48 };
 // Где лента: [polar спереди, у узла; polar сзади, на затылке] (polar - угол
 // от макушки). С ушками на макушке (TOP_EARS) лента чуть впереди - перед
-// ними, с рожками - позади, за ними (как бант)
-const BAND_WAYS = { plain: [0.55, 1.8], ears: [0.68, 1.8], horns: [0.3, 1.85] };
+// ними; с рожками её узел ближе ко лбу, перед обоими рожками
+const BAND_WAYS = { plain: [0.55, 1.8], ears: [0.68, 1.8], horns: [1.04, 1.8] };
+function bandWay(hairStyle, ears, horns) {
+  const way = BAND_WAYS[horns ? 'horns' : TOP_EARS.has(ears) ? 'ears' : 'plain'];
+  // Лента проходит под собранными на затылке волосами.
+  const back = hairStyle === 'afropuff' || hairStyle === 'bubblebraid' ? 2.22 : way[1];
+  // Над выступающими из копны ушами и при низком затылке лента огибает
+  // виски выше. Если есть ещё и рожки, изгиб сосредоточен у самих ушек.
+  const wide = (HAIR_FIT[hairStyle]?.wide || 1) >= 1.36;
+  const elfClearance = horns && (wide || back > 2) ? 0.265 : hairStyle === 'afro' ? 0.185 : 0.142;
+  return [way[0], back, ears === 'elf' ? elfClearance : 0, horns ? 4 : 2];
+}
+
+const bandSideRise = (way, t) => way[2] * Math.cos(t) ** way[3];
 
 // Плоскость ленты (normal · p = offset в координатах головы) через её
 // середину спереди и сзади; up - в плоскости, вверх и вперёд, к узлу
@@ -5187,16 +5114,18 @@ function bandPlane(way) {
 // Точка кожи головы под лентой (way - BAND_WAYS). t - угол вдоль ленты:
 // π/2 - узел спереди на макушке, 0 и π - бока (левый, +x, и правый), 3π/2 -
 // затылок; k - поперёк ленты, -1 и 1 - её края
-function bandSkull(way, t, k = 0) {
+function bandSkull(way, t, k = 0, lift = 0) {
   const { normal, offset, up } = bandPlane(way);
-  const d = offset + k * BAND.half;
+  // С длинными эльфийскими ушами лента проходит выше их основания с обеих
+  // сторон. Спереди у узла и сзади под пучком высота остаётся прежней.
+  const d = offset - bandSideRise(way, t) + k * BAND.half;
   const c = normal.map((v) => v * d);
   const dir = [Math.cos(t), Math.sin(t) * up[1], Math.sin(t) * up[2]];
   const [a, b, e] = SKULL;
   const qa = (dir[0] / a) ** 2 + (dir[1] / b) ** 2 + (dir[2] / e) ** 2;
   const qb = 2 * ((c[0] * dir[0]) / a ** 2 + (c[1] * dir[1]) / b ** 2 + (c[2] * dir[2]) / e ** 2);
   const qc = (c[0] / a) ** 2 + (c[1] / b) ** 2 + (c[2] / e) ** 2 - 1;
-  const s = (-qb + Math.sqrt(Math.max(0, qb * qb - 4 * qa * qc))) / (2 * qa);
+  const s = (-qb + Math.sqrt(Math.max(0, qb * qb - 4 * qa * qc))) / (2 * qa) + lift;
   return [c[0] + s * dir[0], c[1] + s * dir[1], c[2] + s * dir[2]];
 }
 
@@ -5208,20 +5137,6 @@ function bandAt(values, t) {
   return values[i] + (values[(i + 1) % n] - values[i]) * (f - Math.floor(f));
 }
 
-// Где точка p (координаты головы) относительно ленты: t - угол вдоль неё,
-// k - поперёк (|k| ≤ 1 - под лентой), skull - расстояние до кожи по лучу
-// из центра головы, len - до самой точки
-function bandCoords(way, p) {
-  const { normal, offset, up } = bandPlane(way);
-  const len = Math.hypot(p.x, p.y, p.z) || 1e-6;
-  const ux = p.x / len, uy = p.y / len, uz = p.z / len;
-  const skull = 1 / Math.hypot(ux / SKULL[0], uy / SKULL[1], uz / SKULL[2]);
-  const sy = uy * skull, sz = uz * skull;
-  const k = (normal[1] * sy + normal[2] * sz - offset) / BAND.half;
-  const t = Math.atan2(sy * up[1] + sz * up[2], ux * skull);
-  return { t, k, skull, len };
-}
-
 // За краем ленты волосы поднимаются до своей высоты не сразу, а плавно:
 // прижаты слабее и слабее, пока |k| растёт от 1 до 1 + BAND_EDGE
 const BAND_EDGE = 0.7;
@@ -5231,72 +5146,50 @@ const BAND_EDGE = 0.7;
 // точка прямо под лентой там, где лента лежит на волосах, - выше limit её
 // быть не должно (это проверяют тесты)
 function bandLimit(rule, p) {
-  const { t, k, skull, len } = bandCoords(rule.way, p);
-  const over = bandAt(rule.over, t);
-  return {
-    core: Math.abs(k) <= 1 && over >= 0.999,
-    limit: skull + bandAt(rule.lift, t),
-    weight: over * smoothStep(1 + BAND_EDGE, 1, Math.abs(k)),
-    len,
-  };
+  const { normal, offset, up } = bandPlane(rule.way);
+  const plane = p.y * normal[1] + p.z * normal[2];
+  const v = p.y * up[1] + p.z * up[2], t = Math.atan2(v, p.x);
+  const k = (plane - offset + bandSideRise(rule.way, t)) / BAND.half, width = Math.abs(k);
+  if (width >= 1 + BAND_EDGE) return { core: false, weight: 0 };
+  const skull = bandSkull(rule.way, t, k);
+  const r = Math.hypot(p.x, v);
+  const base = Math.hypot(skull[0], skull[1] * up[1] + skull[2] * up[2]);
+  // Свободный конец хвоста свисает позади повязки; её надевают под ним.
+  if (rule.ponytail && r - base > 0.125) return { core: false, weight: 0 };
+  const inner = base + bandAt(rule.lift, t) - 0.002;
+  return { core: width <= 1, weight: smoothStep(1 + BAND_EDGE, 1, width), limit: Math.hypot(inner, plane),
+    excess: r - inner, dir: [Math.cos(t), Math.sin(t) * up[1], Math.sin(t) * up[2]] };
 }
 
 function tuckUnderBand(p, rule) {
-  const { limit, weight, len } = bandLimit(rule, p);
-  if (weight <= 0 || len <= limit) return false;
-  p.multiplyScalar((len - weight * (len - limit)) / len);
+  const { weight, excess, dir } = bandLimit(rule, p);
+  if (!weight || excess <= 0) return false;
+  const d = weight * excess;
+  p.set(p.x - dir[0] * d, p.y - dir[1] * d, p.z - dir[2] * d);
   return true;
 }
 
-// Как лента ложится на причёску hair (группа волос в координатах головы).
-// Вдоль ленты в steps местах лучи снаружи к центру головы ищут, какой толщины
-// там волосы. Где волосы не толще, чем на макушке у узла, лента лежит на них
-// (over = 1): поверх их сглаженной высоты, в пышную причёску чуть утопая, а
-// что выше - прижато (tuckUnderBand). Где волосы густые и длинные (сзади, за
-// ушами у длинных причёсок, под хвостом), лента уходит под них (over = 0) и
-// лежит на коже. way - где лента (BAND_WAYS). Отдаёт правило { band, way,
-// lift, over }: lift - высота низа ленты над кожей, over - насколько она
-// поверх волос. Запоминается по формам причёски (они общие - cached)
-const bandFits = new Map();
-const bandRay = new THREE.Raycaster();
-function bandFit(hair, way = BAND_WAYS.plain) {
-  const meshes = [];
-  if (hair) hair.traverse((object) => { if (object.isMesh) meshes.push(object); });
-  const id = `${way}|${meshes.map((mesh) => mesh.geometry.uuid).join(',')}`;
-  if (bandFits.has(id)) return bandFits.get(id);
-  const n = BAND.steps;
-  const height = new Array(n).fill(0);
-  if (meshes.length) {
-    hair.updateWorldMatrix(true, true);
-    const toWorld = hair.matrixWorld, toHair = toWorld.clone().invert();
-    for (let i = 0; i < n; i++) {
-      for (const k of [-0.85, 0, 0.85]) {
-        const skull = new THREE.Vector3(...bandSkull(way, (i / n) * Math.PI * 2, k));
-        const out = skull.clone().normalize();
-        bandRay.set(skull.clone().addScaledVector(out, 1.2).applyMatrix4(toWorld), out.clone().negate().transformDirection(toWorld));
-        const hit = bandRay.intersectObjects(meshes, false)[0];
-        if (hit) height[i] = Math.max(height[i], hit.point.applyMatrix4(toHair).length() - skull.length());
-      }
-    }
-  }
-  const around = (values, reach) => values.map((_, i) => {
-    let sum = 0;
-    for (let j = -reach; j <= reach; j++) sum += values[(i + j + n) % n];
-    return sum / (reach * 2 + 1);
+// Поперечные сечения параллельны: толщина ткани и расстояние между её
+// краями сохраняются по всему кругу, в том числе сзади на густых волосах.
+function bandFit(hair, way, hairStyle) {
+  const ponytail = hairStyle === 'ponytail';
+  const mohawk = hairStyle === 'mohawk';
+  return headContact(hair, `band|${way}|${ponytail}|${mohawk}`, (height) => {
+    const n = BAND.steps, { up } = bandPlane(way);
+    const contact = Array.from({ length: n }, (_, i) => {
+      const t = 2 * Math.PI * i / n;
+      const axis = new THREE.Vector3(Math.cos(t), up[1] * Math.sin(t), up[2] * Math.sin(t));
+      // Хвост за головой свободен, а узкий гребень прижат только под лентой.
+      const reach = ponytail ? 0.105 : mohawk ? 0.04 : Infinity;
+      return Math.max(0, ...[-0.75, 0, 0.75].map((k) => height(new THREE.Vector3(...bandSkull(way, t, k)), axis, reach)));
+    });
+    const at = (i) => contact[(i + n) % n];
+    const lift = contact.map((h, i) => {
+      const smooth = (at(i - 2) + 2 * at(i - 1) + 3 * h + 2 * at(i + 1) + at(i + 2)) / 9;
+      return Number((0.001 + Math.min(h + 0.018, smooth) * 0.92).toFixed(4));
+    });
+    return { band: true, way, lift, ponytail };
   });
-  // Высота волос на макушке у узла - по ней видно, где волосы гуще
-  const top = Math.max(...height.filter((_, i) => Math.sin((i / n) * Math.PI * 2) > 0.6));
-  const over = around(height.map((h) => (h <= top + 0.04 ? 1 : 0)), 3).map((v) => smoothStep(0.15, 0.85, v));
-  const ride = around(height, 2).map((h) => (h > 0.09 ? 0.09 + (h - 0.09) * 0.6 : h));
-  const round = (v) => Math.round(v * 10000) / 10000;
-  const rule = {
-    band: true,
-    way,
-    lift: ride.map((h, i) => round(0.004 + Math.max(0, h - 0.004) * over[i])),
-    over: over.map(round),
-  };
-  bandFits.set(id, rule);
-  return rule;
 }
 
 // Лента красной банданы по правилу rule (bandFit) и узел с концами. Правило
@@ -5306,23 +5199,20 @@ function bandana(head, item, rule) {
   const color = item.color || '#c7283a', accent = item.accent || '#f6efe4';
   const cloth = bandanaCloth(color, accent, [18, 2]);
   // Лента - замкнутое кольцо; в сечении - линза: сверху выпуклая, снизу
-  // плоская, края скруглены. Где лента ушла под волосы, она тоньше
-  place(head, surface(`bandana|${rule.way}|${rule.lift}|${rule.over}`, 144, 12, (u, v) => {
+  // плоская, края скруглены.
+  place(head, surface(`bandana|${rule.way}|${rule.lift}`, 144, 12, (u, v) => {
     const t = u * Math.PI * 2;
     const outside = v <= 0.5;
     const k = outside ? -1 + 4 * v : 3 - 4 * v;
-    const thick = BAND.thick * (0.4 + 0.6 * bandAt(rule.over, t));
     const bulge = Math.max(0, 1 - Math.abs(k) ** 2.4) ** (1 / 2.4);
-    const h = bandAt(rule.lift, t) + (outside ? thick * bulge : -0.002 * bulge);
-    const s = bandSkull(rule.way, t, k);
-    const len = Math.hypot(...s);
-    return s.map((c) => c * (1 + h / len));
+    const h = bandAt(rule.lift, t) + (outside ? BAND.thick * bulge : -0.002 * bulge);
+    return bandSkull(rule.way, t, k, h);
   }, true), cloth);
   // Узел - спереди на макушке, поверх ленты
-  const front = bandSkull(rule.way, Math.PI / 2, 0);
+  const front = bandSkull(rule.way, Math.PI / 2, 0, bandAt(rule.lift, Math.PI / 2) + BAND.thick * 0.9);
   const up = new THREE.Vector3(...front).normalize();
   const knot = new THREE.Group();
-  knot.position.copy(up).multiplyScalar(Math.hypot(...front) + bandAt(rule.lift, Math.PI / 2) + BAND.thick * 0.9);
+  knot.position.set(...front);
   const along = new THREE.Vector3(1, 0, 0);
   const facing = new THREE.Vector3().crossVectors(along, up).normalize();
   knot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, facing), up, facing));
@@ -5353,16 +5243,6 @@ function kerchiefPoint(theta, polar, lift = 0) {
   const [cx, cy, cz] = KERCHIEF.center, [rx, ry, rz] = KERCHIEF.outer;
   return [cx + (rx + lift) * Math.sin(polar) * Math.sin(theta), cy + (ry + lift) * Math.cos(polar),
     cz + (rz + lift) * Math.sin(polar) * Math.cos(theta)];
-}
-
-function tuckUnderKerchief(p) {
-  const [cx, cy, cz] = KERCHIEF.center, [rx, ry, rz] = KERCHIEF.inner;
-  const x = (p.x - cx) / rx, y = (p.y - cy) / ry, z = (p.z - cz) / rz;
-  const d = Math.hypot(x, y, z);
-  if (d <= 1) return false;
-  if (Math.acos(Math.max(-1, Math.min(1, y / d))) > kerchiefEdge(Math.atan2(x, z)) + 0.06) return false;
-  p.set(cx + (x / d) * rx, cy + (y / d) * ry, cz + (z / d) * rz);
-  return true;
 }
 
 function kerchief(head, item) {
@@ -5482,33 +5362,32 @@ function buildWings(g, item) {
   g.userData.wings = wings;
 }
 
-// Крыло ангела: верхний край - пушистая дуга, вниз веером свисают острые
-// перья - чем дальше от спины, тем длиннее и сильнее развёрнуты наружу.
-// Сверху их прикрывает слой мелких пёрышек
+// Маховые перья расходятся веером от одной мягкой дуги. Плечо, перья
+// и короткие кроющие перья слиты в одну поверхность, в том числе с изнанки.
 function angelWing(w, item) {
-  const white = mat(item.color, { rough: 0.92 });
-  const soft = mat(item.accent || shade(item.color, 0.88), { rough: 0.95 });
-  const edge = (u) => [0.03 + u * 0.76, 0.06 + Math.sin(u * Math.PI * 0.82) * 0.25 - u * u * 0.06];
-  const count = 10;
-  for (let i = count - 1; i >= 0; i--) {
-    const u = i / (count - 1);
-    const [x, y] = edge(0.06 + u * 0.92);
-    const length = 0.2 + u * 0.32;
-    const fan = 0.04 + u * 0.62;    // насколько перо смотрит наружу
-    const dx = Math.sin(fan) * length, dy = -Math.cos(fan) * length;
-    const feather = flatStrand(w, `feather|${i}`, [[x, y, 0], [x + dx * 0.45 + 0.01, y + dy * 0.5, 0], [x + dx, y + dy, 0]],
-      0.075, 0.008, i % 2 ? soft : white, [1, 1, 0.32], { segments: 10, radial: 10, ease: 0.7 });
-    feather.position.z = -0.012 * i;
-  }
-  const covert = sphere(w, 0.5, white, 0.4, 0.17, 0.02, 16);
-  covert.scale.set(0.82, 0.3, 0.08);
-  covert.rotation.z = 0.12;
-  for (let i = 0; i < 8; i++) {
-    const u = i / 7;
-    const [x, y] = edge(u * 0.88);
-    const fluff = sphere(w, 0.5, white, x, y - 0.03, 0.03, 12);
-    fluff.scale.set(0.16 - u * 0.05, 0.13 - u * 0.03, 0.08);
-  }
+  const geometry = cached(`angel-wing|${item.color}|${item.accent}`, () => {
+    const shoulder = strands([[[0, 0, 0, 0.065], [0.18, 0.13, 0, 0.134],
+      [0.39, 0.19, 0, 0.13], [0.59, 0.16, -0.008, 0.087], [0.78, 0.085, -0.02, 0.012]]], 0.045);
+    const flight = [], coverts = [];
+    for (let i = 0; i < 7; i++) {
+      const u = i / 6, x = 0.045 + u * 0.47, y = 0.03 + Math.sin(u * 1.8) * 0.15;
+      const dx = 0.12 + u * 0.29, dy = 0.29 - u * 0.16;
+      flight.push([[x, y, 0, 0.083], [x + 0.34 * dx, y - 0.54 * dy, 0, 0.092],
+        [x + dx * 0.75, y - dy, -0.018, 0.06], [x + dx, y - dy * 1.15, -0.028, 0.009]]);
+      coverts.push([[x, y + 0.04, 0.035, 0.07], [x + dx * 0.32, y - dy * 0.3, 0.052, 0.068],
+        [x + dx * 0.62, y - 0.61 * dy, 0.04, 0.015]]);
+    }
+    const feathers = strands(flight, 0.045), cover = strands(coverts, 0.035);
+    const field = (x, y, z) => {
+      const depth = (z + 0.055 * x * x) * 2.25;
+      return melt(melt(shoulder(x, y, depth), feathers(x, y, depth), 0.065), cover(x, y, depth), 0.035) / 2.25;
+    };
+    const mesh = sculpt(field, [-0.09, -0.35, -0.14, 0.97, 0.38, 0.1], 0.012);
+    const white = new THREE.Color(item.color), shade = new THREE.Color(item.accent || item.color);
+    const tint = new THREE.Color();
+    return paintVertices(mesh, (x, y) => tint.copy(white).lerp(shade, 0.6 * smoothStep(0.1, -0.3, y)));
+  });
+  place(w, geometry, paintMat(0.9));
 }
 
 // Крыло летучей мыши: тонкие кости - от плеча к сгибу и от сгиба
@@ -5578,9 +5457,8 @@ function buildTail(g, item) {
 // плита под ботинком, а слой ровно по контуру колодки, шире неё только на
 // кант (soleField). Носок, ремешок, отворот - та же форма, раздутая на
 // толщину детали и обрезанная по своему месту (layer): шов выходит чётким.
-// Нога входит в отверстие чуть шире неё (legHole). Носки и голенища
-// обходят то, что надето на ногу (legFit): голую ногу - впритык, штанину,
-// заправленную в сапог, - с запасом
+// Нога входит в отверстие чуть шире неё (legHole). Носки обходят ногу
+// и колготки (legFit), высокие ботинки сохраняют свою форму.
 
 // Стопы - под ногами, на ±FOOT_X
 const FOOT_X = 0.115;
@@ -5905,26 +5783,17 @@ const ANKLE = [0.11, 0.17];
 
 const legKey = (leg) => [leg.x, leg.z, leg.hx, leg.hz, leg.r].map((v) => v.toFixed(4)).join('/');
 
-// Край шорт на правой ноге (высота в координатах тела) или null: самая
-// нижняя часть низа, которая начинается выше щиколотки (голые ноги,
-// чулки, гольфы начинаются у самой стопы)
-function hemOf(lower) {
-  if (!lower || !lower.parent) return null;
-  let hem = null;
-  eachLegPart(lower, -1, 9, (one) => {
-    if (one.min.y >= 0.33) hem = hem === null ? one.min.y : Math.min(hem, one.min.y);
-  });
-  return hem;
-}
-
-// Голенище высокой обуви style: до какой высоты (в координатах стопы) и что
-// обходит. Заправленные штаны (их низ - в голенище) - с запасом; иначе
-// голенище облегает ногу и кончается под краем шорт
-function shaftOf(style, { bottom, fit, hem }) {
-  const top = SHAFT[style] - SOLE;
-  if (tucked(bottom)) return { top, leg: fit(top - 0.045, top) };
-  const edge = hem();
-  return { top: edge === null ? top : Math.min(top, Math.round((edge - SOLE - 0.006) * 400) / 400), leg: fit(0.12, 0.3) };
+// Заправленный край штанины повторяет сечение ноги внутри голенища.
+function tuckIntoBoot(p, top) {
+  if (p.y >= top + 0.09) return false;
+  const side = Math.sign(p.x), center = side * (FOOT_X + LEG.x);
+  const dx = p.x - center, dz = p.z - LEG.z;
+  const radius = (Math.abs(dx / LEG.hx) ** 2.8 + Math.abs(dz / LEG.hz) ** 2.8) ** (1 / 2.8);
+  if (radius <= 1) return false;
+  const scale = mix(1 / radius, 1, smoothStep(top + 0.018, top + 0.09, p.y));
+  p.x = center + dx * scale;
+  p.z = LEG.z + dz * scale;
+  return true;
 }
 
 // Рубчик носков и гольф: продольные полоски, по ним - петельки. Рисунок
@@ -5969,7 +5838,7 @@ function sock(foot, leg, from, to, color, { cuff = 0, gap = 0.006 } = {}) {
 //
 // Каждый фасон строит одну ногу: g - группа стопы (координаты - от пола под
 // серединой стопы), item - вещь, skin - цвет кожи; fit(from, to) - что
-// надето на ногу на этих высотах (legFit), hem() - край шорт (hemOf),
+// надето на ногу на этих высотах (для носков),
 // bottom - что надето ниже пояса
 
 // Цвет резины кед и кроссовок
@@ -6032,43 +5901,43 @@ const SHOES = {
   // Ботинки: кожаные, на шнуровке крест-накрест по люверсам, с мягким
   // валиком по краю, петелькой сзади и толстой подошвой с каблуком, по
   // ранту - строчка
-  boots(g, item, skin, opts) {
-    const { top, leg } = shaftOf('boots', opts);
-    const key = `${legKey(leg)}|${top}`;
-    const kit = cached(`kit|boots|${key}`, () => {
+  boots(g, item) {
+    const top = SHAFT.boots - SOLE, leg = LEG;
+    const kit = cached(`kit|boots`, () => {
       const lift = liftOf({ spring: 0.008, heel: 0.016 });
       const last = lastField({ heel: [-0.03, 0.09], toe: [0.1, 0.093], top: [[-0.13, 0.17], [0.05, 0.172], [0.1, 0.152], [0.145, 0.108], [0.2, 0.086]], crown: 0.024, round: 0.05, lift });
       const shaft = shaftField(leg, { top, wall: 0.016, round: 0.028 });
       const hole = legHole(leg, 0.006);
       const body = (x, y, z) => carve(melt(last(x, y, z), shaft(x, y, z), 0.05), hole(x, y, z), 0.01);
-      const sole = soleField(last, { thick: 0.026, rim: 0.0065, lift });
+      // Рант повторяет внешний контур и союзки, и голенища у подошвы.
+      const outline = (x, y, z) => Math.min(last(x, y, z), body(x, y, z));
+      const sole = soleField(outline, { thick: 0.026, rim: 0.005, lift });
       return {
         hole, body, sole,
         heel: heelField(last, { thick: 0.026, rim: 0.0065, lift }),
         collar: layer(body, 0.005, (x, y, z) => top - 0.03 - y, 0.006),
-        welt: ringAt(sole, (z) => 0.024 + lift(z), { lift: 0.0006 }),
+        welt: ringAt(sole, (z) => 0.018 + lift(z), { lift: 0.0016 }),
         rows: eyelets(body, [0.125, 0.16, 0.195, 0.23], 0.027),
         loop: onSurface(body, [0, top - 0.02, -0.45], [0, 0, 1]),
       };
     });
     const leather = item.color || '#6e4a33';
-    footMesh(g, `boots|${key}|${leather}`, kit.body, paintMat(0.5, 0.04),
+    footMesh(g, `boots|${leather}`, kit.body, paintMat(0.5, 0.04),
       { paint: liningPaint(kit.hole, leather, hex(leather, 0.5)), bounds: footBounds(top, leg), hidden: deepIn(kit.hole, top - 0.05) });
-    footMesh(g, `boots-collar|${key}`, kit.collar, mat(hex(leather, 0.82), { rough: 0.7 }), { bounds: footBounds(top, leg) });
+    footMesh(g, `boots-collar`, kit.collar, mat(hex(leather, 0.82), { rough: 0.7 }), { bounds: footBounds(top, leg) });
     const sole = mat(hex(leather, 0.42), { rough: 0.75 });
     soleMesh(g, 'boots-sole', kit.sole, sole);
     soleMesh(g, 'boots-heel', kit.heel, sole);
     piping(g, 'boots-welt', kit.welt, 0.0026, mat(hex(leather, 1.45), { rough: 0.8 }), true);
-    bootLaces(g, `boots|${key}`, kit.body, kit.rows, '#d6b07a');
+    bootLaces(g, `boots`, kit.body, kit.rows, '#d6b07a');
     if (kit.loop) pullLoop(g, kit.loop, mat(hex(leather, 0.82), { rough: 0.7 }));
   },
 
   // Высокие сапоги до колена: узкие, на небольшом каблуке, по верху -
   // кант, с внутренней стороны - молния
-  knee_boots(g, item, skin, opts) {
-    const { top, leg } = shaftOf('knee_boots', opts);
-    const key = `${legKey(leg)}|${top}`;
-    const kit = cached(`kit|knee|${key}`, () => {
+  knee_boots(g, item) {
+    const top = SHAFT.knee_boots - SOLE, leg = LEG;
+    const kit = cached(`kit|knee`, () => {
       const lift = liftOf({ spring: 0.006, heel: 0.03, arch: [0.06, -0.05] });
       const last = lastField({ heel: [-0.03, 0.086], toe: [0.1, 0.084], top: [[-0.13, 0.17], [0.04, 0.17], [0.1, 0.142], [0.15, 0.102], [0.2, 0.08]], crown: 0.024, round: 0.048, lift });
       const shaft = shaftField(leg, { top, wall: 0.011, flare: 0.016, round: 0.018 });
@@ -6084,14 +5953,14 @@ const SHOES = {
     });
     const leather = item.color || '#6b4430';
     const bounds = footBounds(top, leg);
-    footMesh(g, `knee|${key}|${leather}`, kit.body, paintMat(0.42, 0.06), { paint: liningPaint(kit.hole, leather, hex(leather, 0.5)), bounds, hidden: deepIn(kit.hole, top - 0.05) });
-    footMesh(g, `knee-band|${key}`, kit.band, mat(hex(leather, 0.78), { rough: 0.42, metal: 0.06 }), { bounds });
+    footMesh(g, `knee|${leather}`, kit.body, paintMat(0.42, 0.06), { paint: liningPaint(kit.hole, leather, hex(leather, 0.5)), bounds, hidden: deepIn(kit.hole, top - 0.05) });
+    footMesh(g, `knee-band`, kit.band, mat(hex(leather, 0.78), { rough: 0.42, metal: 0.06 }), { bounds });
     const dark = mat(hex(leather, 0.45), { rough: 0.7 });
     soleMesh(g, 'knee-sole', kit.sole, dark);
     soleMesh(g, 'knee-heel', kit.heel, dark);
     if (kit.zip.length > 1) {
       const metal = mat('#b9b6ae', { metal: 0.6, rough: 0.3 });
-      piping(g, `knee-zip|${key}`, kit.zip, 0.0032, metal);
+      piping(g, `knee-zip`, kit.zip, 0.0032, metal);
       const end = kit.zip[kit.zip.length - 1];
       box(g, 0.006, 0.026, 0.012, metal, end[0] - 0.003, end[1] - 0.012, end[2], 0.002);
     }
@@ -6100,10 +5969,9 @@ const SHOES = {
   // Берцы: высокие, чёрные, на толстой рифлёной подошве, с носком-накладкой,
   // мягким валиком по краю и шнуровкой крест-накрест через металлические
   // люверсы
-  combat(g, item, skin, opts) {
-    const { top, leg } = shaftOf('combat', opts);
-    const key = `${legKey(leg)}|${top}`;
-    const kit = cached(`kit|combat|${key}`, () => {
+  combat(g, item) {
+    const top = SHAFT.combat - SOLE, leg = LEG;
+    const kit = cached(`kit|combat`, () => {
       const lift = liftOf({ spring: 0.012, heel: 0.008 });
       const last = lastField({ heel: [-0.03, 0.092], toe: [0.1, 0.096], top: [[-0.13, 0.18], [0.04, 0.182], [0.1, 0.162], [0.148, 0.116], [0.2, 0.092]], crown: 0.026, round: 0.052, lift });
       const shaft = shaftField(leg, { top, wall: 0.017, round: 0.028 });
@@ -6120,12 +5988,12 @@ const SHOES = {
     });
     const leather = item.color || '#25232a';
     const bounds = footBounds(top, leg);
-    footMesh(g, `combat|${key}|${leather}`, kit.body, paintMat(0.52, 0.04), { paint: liningPaint(kit.hole, leather, hex(leather, 0.6)), bounds, hidden: deepIn(kit.hole, top - 0.05) });
-    footMesh(g, `combat-collar|${key}`, kit.collar, mat(hex(leather, 1.08), { rough: 0.85 }), { bounds });
-    footMesh(g, `combat-cap|${key}`, kit.cap, mat(hex(leather, 0.9), { rough: 0.4, metal: 0.05 }), { bounds });
+    footMesh(g, `combat|${leather}`, kit.body, paintMat(0.52, 0.04), { paint: liningPaint(kit.hole, leather, hex(leather, 0.6)), bounds, hidden: deepIn(kit.hole, top - 0.05) });
+    footMesh(g, `combat-collar`, kit.collar, mat(hex(leather, 1.08), { rough: 0.85 }), { bounds });
+    footMesh(g, `combat-cap`, kit.cap, mat(hex(leather, 0.9), { rough: 0.4, metal: 0.05 }), { bounds });
     soleMesh(g, 'combat-sole', kit.sole, mat(hex(leather, 0.62), { rough: 0.9 }));
     kit.grooves.forEach((ring, i) => piping(g, `combat-groove|${i}`, ring, 0.0028, mat(hex(leather, 0.35), { rough: 0.9 }), true));
-    bootLaces(g, `combat|${key}`, kit.body, kit.rows, item.accent || '#d9d5cc');
+    bootLaces(g, `combat`, kit.body, kit.rows, item.accent || '#d9d5cc');
   },
 
   // Туфли на шпильке: лакированные лодочки - носок закрыт, бока низкие,
@@ -6198,10 +6066,9 @@ const SHOES = {
   // Угги: замшевые, мягкие, чуть мнутся гармошкой, с широким круглым
   // носом; сверху - отворот светлого меха, мех и внутри. Сзади и на носке
   // - швы, подошва - тонкая светлая
-  uggs(g, item, skin, opts) {
-    const { top, leg } = shaftOf('uggs', opts);
-    const key = `${legKey(leg)}|${top}`;
-    const kit = cached(`kit|uggs|${key}`, () => {
+  uggs(g, item) {
+    const top = SHAFT.uggs - SOLE, leg = LEG;
+    const kit = cached(`kit|uggs`, () => {
       const lift = liftOf({ spring: 0.008 });
       const last = lastField({ heel: [-0.03, 0.095], toe: [0.098, 0.1], top: [[-0.13, 0.17], [0.05, 0.172], [0.1, 0.16], [0.15, 0.122], [0.2, 0.098]], crown: 0.03, round: 0.062, lift });
       const tube = shaftField(leg, { top, wall: 0.022, flare: 0.012, round: 0.03 });
@@ -6218,11 +6085,11 @@ const SHOES = {
     });
     const suede = item.color || '#c39869', fleece = item.accent || '#f1e6d2';
     const bounds = footBounds(top, leg, { wall: 0.05 });
-    footMesh(g, `uggs|${key}|${suede}|${fleece}`, kit.body, paintMat(1), { paint: liningPaint(kit.hole, suede, fleece, 0.08), bounds, hidden: deepIn(kit.hole, top - 0.05) });
-    footMesh(g, `uggs-fur|${key}|${fleece}`, kit.fur, paintMat(1), { paint: liningPaint(() => 1, fleece, fleece, 0.14), bounds });
+    footMesh(g, `uggs|${suede}|${fleece}`, kit.body, paintMat(1), { paint: liningPaint(kit.hole, suede, fleece, 0.08), bounds, hidden: deepIn(kit.hole, top - 0.05) });
+    footMesh(g, `uggs-fur|${fleece}`, kit.fur, paintMat(1), { paint: liningPaint(() => 1, fleece, fleece, 0.14), bounds });
     soleMesh(g, 'uggs-sole', kit.sole, mat('#e6d6bc', { rough: 0.85 }));
     const seam = mat(hex(suede, 0.8), { rough: 1 });
-    if (kit.back.length > 1) piping(g, `uggs-back|${key}`, kit.back, 0.0035, seam);
+    if (kit.back.length > 1) piping(g, `uggs-back`, kit.back, 0.0035, seam);
     if (kit.front.length > 1) piping(g, 'uggs-front', kit.front, 0.0035, seam);
   },
 
@@ -6275,9 +6142,8 @@ const SHOES = {
     if (kit.tail) sphere(g, 0.028, mat('#fbf7f2', { rough: 1 }), kit.tail[0], kit.tail[1], kit.tail[2], 10);
   },
 
-  // Тапочки-котики: белые плюшевые, с ушками, мордочкой и усами; над ними
-  // - носки цвета accent (под длинными штанами их не видно)
-  cat_slippers(g, item, skin, { bottom, fit }) {
+  // Белые плюшевые тапочки-котики с ушками, мордочкой и усами.
+  cat_slippers(g, item) {
     const kit = plushKit('cat', (base) => {
       const ears = [-1, 1].map((s) => strands([[[s * 0.048, 0.142, 0.1, 0.03], [s * 0.058, 0.2, 0.095, 0.006]]], 0.01, 6));
       return (x, y, z) => {
@@ -6295,7 +6161,6 @@ const SHOES = {
       inner.rotation.z = -s * 0.15;
     }
     plushFace(g, kit, { eyes: 0.046, eyeY: 0.122, nose: '#ff8fa8', whiskers: true });
-    if (!longPants(bottom)) sock(g, fit(...ANKLE), 0.07, 0.215, item.accent || '#f08a55', { gap: 0.0045 });
   },
 
   // Тапочки-тюленьчики: пухлые белые тюленьи мордочки - глазки-бусинки,
@@ -6332,10 +6197,9 @@ const SHOES = {
 
   // Ведьминские башмаки: до щиколотки, с длинным носом, загнутым кверху,
   // ремешком через подъём с золотой пряжкой и фиолетовым отворотом зубцами
-  witch_boots(g, item, skin, opts) {
-    const { top, leg } = shaftOf('witch_boots', opts);
-    const key = `${legKey(leg)}|${top}`;
-    const kit = cached(`kit|witch|${key}`, () => {
+  witch_boots(g, item) {
+    const top = SHAFT.witch_boots - SOLE, leg = LEG;
+    const kit = cached(`kit|witch`, () => {
       const lift = liftOf({ heel: 0.016 });
       const last = lastField({ heel: [-0.03, 0.088], toe: [0.08, 0.08], top: [[-0.13, 0.16], [0.04, 0.16], [0.09, 0.13], [0.15, 0.085], [0.2, 0.07]], crown: 0.022, round: 0.045, lift });
       const curl = strands([[[0, 0.068, 0.1, 0.064], [0, 0.058, 0.19, 0.041], [0, 0.074, 0.262, 0.024], [0, 0.115, 0.296, 0.013], [0, 0.152, 0.284, 0.007]]], 0.01, 6);
@@ -6354,9 +6218,9 @@ const SHOES = {
     });
     const black = item.color || '#25222d';
     const bounds = footBounds(top, leg, { front: 0.33 });
-    footMesh(g, `witch|${key}|${black}`, kit.body, paintMat(0.45, 0.05), { paint: liningPaint(kit.hole, black, item.accent || '#7b45c9'), bounds, hidden: deepIn(kit.hole, top - 0.05) });
-    footMesh(g, `witch-cuff|${key}`, kit.cuff, mat(item.accent || '#7b45c9', { rough: 0.6 }), { bounds });
-    footMesh(g, `witch-strap|${key}`, kit.strap, mat(hex(black, 0.7), { rough: 0.35, metal: 0.05 }), { bounds });
+    footMesh(g, `witch|${black}`, kit.body, paintMat(0.45, 0.05), { paint: liningPaint(kit.hole, black, item.accent || '#7b45c9'), bounds, hidden: deepIn(kit.hole, top - 0.05) });
+    footMesh(g, `witch-cuff`, kit.cuff, mat(item.accent || '#7b45c9', { rough: 0.6 }), { bounds });
+    footMesh(g, `witch-strap`, kit.strap, mat(hex(black, 0.7), { rough: 0.35, metal: 0.05 }), { bounds });
     const sole = mat(hex(black, 0.6), { rough: 0.8 });
     soleMesh(g, 'witch-sole', kit.sole, sole);
     soleMesh(g, 'witch-heel', kit.heel, sole);
@@ -6370,11 +6234,10 @@ const SHOES = {
 
   // Королевские сапоги: высокие, блестящие, с широким отворотом в золотой
   // кайме, золотой накладкой на носке и гербом на отвороте
-  royal_boots(g, item, skin, opts) {
-    const { top, leg } = shaftOf('royal_boots', opts);
+  royal_boots(g, item) {
+    const top = SHAFT.royal_boots - SOLE, leg = LEG;
     const cuffFrom = top - 0.085;
-    const key = `${legKey(leg)}|${top}`;
-    const kit = cached(`kit|royal|${key}`, () => {
+    const kit = cached(`kit|royal`, () => {
       const lift = liftOf({ spring: 0.006, heel: 0.024, arch: [0.06, -0.05] });
       const last = lastField({ heel: [-0.03, 0.087], toe: [0.1, 0.086], top: [[-0.13, 0.17], [0.04, 0.17], [0.1, 0.142], [0.15, 0.104], [0.2, 0.082]], crown: 0.024, round: 0.048, lift });
       const shaft = shaftField(leg, { top: cuffFrom + 0.02, wall: 0.014, round: 0.02 });
@@ -6398,14 +6261,14 @@ const SHOES = {
     const leather = item.color || '#1f1b22';
     const gold = mat(item.accent || '#e6bd52', { metal: 0.6, rough: 0.3 });
     const bounds = footBounds(top, leg, { wall: 0.05 });
-    footMesh(g, `royal|${key}|${leather}`, kit.body, paintMat(0.28, 0.08), { paint: liningPaint(kit.hole, leather, hex(leather, 0.6)), bounds, hidden: deepIn(kit.hole, cuffFrom - 0.02) });
-    footMesh(g, `royal-cuff|${key}|${leather}`, kit.cuff, paintMat(0.28, 0.08), { paint: liningPaint(kit.hole, hex(leather, 1.06), '#6d1b2a'), bounds, hidden: deepIn(kit.hole, top - 0.05) });
+    footMesh(g, `royal|${leather}`, kit.body, paintMat(0.28, 0.08), { paint: liningPaint(kit.hole, leather, hex(leather, 0.6)), bounds, hidden: deepIn(kit.hole, cuffFrom - 0.02) });
+    footMesh(g, `royal-cuff|${leather}`, kit.cuff, paintMat(0.28, 0.08), { paint: liningPaint(kit.hole, hex(leather, 1.06), '#6d1b2a'), bounds, hidden: deepIn(kit.hole, top - 0.05) });
     // Золотой носок - мельче сеткой: край накладки на виду
-    footMesh(g, `royal-cap|${key}`, kit.cap, gold, { bounds: [-0.13, -0.0131, 0.09, 0.13, 0.16, 0.235], cell: 0.0038 });
+    footMesh(g, `royal-cap`, kit.cap, gold, { bounds: [-0.13, -0.0131, 0.09, 0.13, 0.16, 0.235], cell: 0.0038 });
     const dark = mat(hex(leather, 0.6), { rough: 0.7 });
     soleMesh(g, 'royal-sole', kit.sole, dark);
     soleMesh(g, 'royal-heel', kit.heel, dark);
-    kit.rims.forEach((ring, i) => piping(g, `royal-rim|${key}|${i}`, ring, 0.0055, gold, true));
+    kit.rims.forEach((ring, i) => piping(g, `royal-rim|${i}`, ring, 0.0055, gold, true));
     if (kit.crest) {
       const crest = box(g, 0.042, 0.042, 0.01, gold, ...kit.crest, 0.008);
       crest.rotation.z = Math.PI / 4;
@@ -6589,7 +6452,7 @@ function plushFace(foot, kit, { eyes = 0.045, eyeY = 0.122, eyeSize = 0.0155, no
 // высоте - скруглённый прямоугольник: полуширина a(y), полуглубина b(y),
 // середина cx(y). В высокую обувь штанины заправлены - обрезаны снизу на
 // low. Форма помечена userData.legs: по её точкам обувь узнаёт, какой
-// ширины штанины (legFit) и где край шорт (hemOf)
+// ширины штанины у щиколотки (legFit)
 
 // Где лепятся штаны
 const PANTS_BOX = [-0.27, 0.1137, -0.215, 0.27, 0.875, 0.215];
@@ -6725,14 +6588,28 @@ Object.assign(BOTTOMS, {
     const key = `flares|${low}`;
     const flare = !low;
     const kit = cached(`kit|${key}`, () => {
-      const a = smoothCurve(flare ? [[0.165, 0.118], [0.24, 0.108], [0.33, 0.094], [0.45, 0.082], [0.52, 0.08], [0.62, 0.086], [0.75, 0.094], [0.85, 0.096]]
+      const a = smoothCurve(flare ? [[0.165, 0.12], [0.24, 0.118], [0.33, 0.106], [0.405, 0.096], [0.48, 0.082], [0.52, 0.08], [0.62, 0.086], [0.75, 0.094], [0.85, 0.096]]
         : [[0.3, 0.088], [0.45, 0.084], [0.52, 0.082], [0.62, 0.086], [0.75, 0.094], [0.85, 0.096]]);
-      const b = smoothCurve(flare ? [[0.165, 0.145], [0.24, 0.132], [0.33, 0.114], [0.45, 0.096], [0.52, 0.094], [0.62, 0.1], [0.75, 0.107], [0.85, 0.11]]
+      const b = smoothCurve(flare ? [[0.165, 0.203], [0.24, 0.195], [0.30, 0.164], [0.34, 0.142], [0.405, 0.108], [0.48, 0.096], [0.52, 0.094], [0.62, 0.1], [0.75, 0.107], [0.85, 0.11]]
         : [[0.3, 0.102], [0.45, 0.098], [0.52, 0.096], [0.62, 0.1], [0.75, 0.107], [0.85, 0.11]]);
       const cx = smoothCurve(flare ? [[0.165, 0.122], [0.45, 0.112], [0.85, 0.11]] : [[0.3, 0.11], [0.85, 0.11]]);
-      const body = pantsField({ a, b, cx, r: 0.06, from: flare ? 0.165 : 0.25, low, hips: [0.232, 0.155] });
+      const cut = pantsField({ a, b, cx, r: 0.042, from: flare ? 0.165 : 0.25, low, hips: [0.232, 0.155] });
+      // Свободная штанина ложится на подъём стопы, сзади остаётся у пятки.
+      const draped = (x, y, z) => cut(x, y, z - 0.028 * (1 - smoothStep(0.23, 0.38, y)));
+      const hemY = (z) => 0.171 + 0.095 * smoothStep(-0.045, 0.19, z);
+      const body = flare ? (x, y, z) => smax(draped(x, y, z), hemY(z) - y, 0.006) : cut;
       const band = layer(body, 0.0035, (x, y, z) => Math.abs(y - 0.822) - 0.024, 0.003);
-      const hem = flare ? [-1, 1].map((s) => [...Array(40).keys()].map((i) => onLeg(body, cx(0.185), 0.185, (i / 40) * Math.PI * 2, s, 0.001)).filter(Boolean)) : [];
+      const hem = flare ? [-1, 1].map((s) => {
+        const oneLeg = (x, y, z) => Math.max(draped(x, y, z), -s * x);
+        return [...Array(64).keys()].map((i) => {
+          const angle = (i / 64) * 2 * Math.PI;
+          let y = hemY(Math.cos(angle) * 0.18) + 0.012;
+          const at = onLeg(oneLeg, cx(y), y, angle, s);
+          if (!at) return null;
+          y = hemY(at[2]) + 0.012;
+          return onLeg(oneLeg, cx(y), y, angle, s, 0.001);
+        }).filter(Boolean);
+      }) : [];
       return {
         a, cx, body, band, hem,
         fly: frontPoints(body, [[0.03, 0.8], [0.03, 0.755], [0.024, 0.727], [0.01, 0.712], [-0.004, 0.708]]),
@@ -6746,7 +6623,8 @@ Object.assign(BOTTOMS, {
       };
     });
     const denim = item.color || '#6d8db5';
-    pantsMesh(g, key, kit.body, paintMat(0.92), { paint: denimPaint(denim, kit.a, kit.cx, 0.55), tint: denim });
+    pantsMesh(g, key, kit.body, paintMat(0.92), { bounds: [-0.27, 0.1137, -0.215, 0.27, 0.875, 0.25],
+      paint: denimPaint(denim, kit.a, kit.cx, 0.55), tint: denim });
     pantsMesh(g, `${key}|band`, kit.band, mat(hex(denim, 0.92), { rough: 0.92 }));
     const thread = mat(THREAD, { rough: 0.7 });
     piping(g, `flares-fly|${key}`, kit.fly, 0.0022, thread);
@@ -6886,7 +6764,7 @@ Object.assign(BOTTOMS, {
 
 // Верх, который носят поверх комбинезона: куртки, жилеты, пальто, накидки.
 // Под ним нагрудника не видно - его и нет
-const OVER_OVERALLS = new Set(['jacket', 'cloud', 'bomber', 'varsity', 'blazer', 'tuxedo', 'cardigan', 'utility', 'trench',
+const OVER_OVERALLS = new Set(['jacket', 'cloud', 'bomber', 'varsity', 'blazer', 'tuxedo', 'cardigan', 'trench',
   'boa', 'knit_vest', 'neon', 'witch_robe', 'mantle', 'windbreaker', 'haori']);
 
 // Где поверхность верха (уже надетого): спереди - сетка глубин под
@@ -7007,7 +6885,7 @@ function overallsBib(lower, upper, item, top) {
 }
 
 // Обувь: каждая нога - своя группа (левая - зеркальная). bottom - что
-// надето ниже пояса, lower - его часть фигурки: носки и голенища её обходят
+// надето ниже пояса, lower - его часть фигурки для посадки носков
 function buildShoes(g, item, skin, bottom = null, lower = null) {
   const style = item ? item.style : 'sneakers';
   const make = SHOES[style] || SHOES.sneakers;
@@ -7017,14 +6895,12 @@ function buildShoes(g, item, skin, bottom = null, lower = null) {
     if (!fits.has(key)) fits.set(key, legFit(lower, from, to));
     return fits.get(key);
   };
-  let edge;
-  const hem = () => (edge === undefined ? (edge = hemOf(lower)) : edge);
   for (const s of [-1, 1]) {
     const foot = new THREE.Group();
     foot.position.set(s * FOOT_X, SOLE, 0);
     foot.scale.x = s;
     g.add(foot);
-    make(foot, item || { style: 'sneakers', color: '#f4f1ea', accent: '#e5484d' }, skin, { bottom, fit, hem, side: s });
+    make(foot, item || { style: 'sneakers', color: '#f4f1ea', accent: '#e5484d' }, skin, { bottom, fit, side: s });
   }
 }
 
@@ -7049,15 +6925,20 @@ export const isLong = (item) => Boolean(item && ((item.slot === 'top' && LONG_TO
 
 // Тело ниже головы: обувь, низ, верх, крылья, хвост. Платье вместо низа
 // надевает свои ноги (dressLegs). Низ строится раньше обуви: носки и
-// голенища обходят то, что на ногах. Длинный верх узнаёт, что надето ниже
-// (обувь и низ), и обходит это - юбка и голенища не протыкают полы
+// голенища учитывают то, что на ногах. Под полами длинной одежды излишки
+// объёма низа укладываются внутрь её выкройки.
 function buildBody(body, items, skin) {
   const bottom = dressLegs(items.top) || items.bottom;
   const shoes = part(body, 'shoes'), lower = part(body, 'bottom'), upper = part(body, 'top');
   buildBottom(lower, bottom, skin, items.shoes, items.tail);
+  const bootTop = items.shoes && SHAFT[items.shoes.style];
+  if (bootTop && (tucked(bottom) || ['shorts', 'pioneer', 'overalls'].includes(bottom?.style))) {
+    tuck(lower, `boot|${bootTop}`, (p) => tuckIntoBoot(p, bootTop));
+  }
   buildShoes(shoes, items.shoes, skin, bottom, lower);
-  let points = null;
-  buildTop(upper, items.top, skin, () => points || (points = pointsOf(shoes, lower)));
+  buildTop(upper, items.top, skin);
+  const coat = items.top && COAT_CUTS[items.top.style];
+  if (coat) tuck(lower, items.top.style, (p) => fitUnderCoat(p, coat));
   // Нагрудник комбинезона ложится поверх верха - когда верх уже надет
   if (bottom && bottom.style === 'overalls') overallsBib(lower, upper, bottom, items.top);
   // Руки - у всей фигурки: ими машет продавец
@@ -7071,7 +6952,7 @@ export function buildFigure(wardrobe, look) {
   const items = wardrobe.resolve(look);
   const colors = {
     skin: items.skin ? items.skin.color : '#eec1a0',
-    eye: items.eye_color ? items.eye_color.color : '#6b4226',
+    eye: items.eye_color ? items.eye_color.color : '#845026',
     hair: items.hair_color ? items.hair_color.color : '#6e4228',
   };
   const body = new THREE.Group();
@@ -7100,7 +6981,7 @@ export function buildMannequin(wardrobe, itemId) {
   const skin = items.skin ? items.skin.color : MANNEQUIN_COLOR;
   const colors = {
     skin,
-    eye: items.eye_color ? items.eye_color.color : '#6b4226',
+    eye: items.eye_color ? items.eye_color.color : '#845026',
     hair: items.hair_color ? items.hair_color.color : '#6e4228',
   };
   const face = ['eyes', 'nose', 'eye_color'].includes(slot);

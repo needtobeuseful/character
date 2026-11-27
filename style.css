@@ -547,6 +547,20 @@ dialog .row.end {
   padding: 4px 14px 10px;
 }
 
+.slots.player-slots {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.slot-row {
+  display: flex;
+  gap: 6px;
+}
+
 .slot {
   display: flex;
   align-items: center;
@@ -682,7 +696,7 @@ dialog .row.end {
 
 /* Телефон вертикально (и узкое окно): сцена сверху, панель снизу. Ручкой
    панель сворачивается до вкладок и кнопок - и видно всю сцену */
-@media (max-width: 760px) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 560px) and (min-height: 501px), (max-width: 449px) {
   #app {
     flex-direction: column;
   }
@@ -701,6 +715,10 @@ dialog .row.end {
 
   #app.sheet-collapsed #shop {
     height: auto;
+  }
+
+  #app:not(.sheet-collapsed) #shop:has(.player-slots) {
+    min-height: min(310px, 86dvh);
   }
 
   #app.sheet-collapsed .shop-list,
@@ -839,13 +857,17 @@ dialog .row.end {
 }
 
 /* Телефон горизонтально: панель справа, поуже и без заголовка */
-@media (max-height: 500px) and (orientation: landscape) and (min-width: 561px) {
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 450px) {
   :root {
     --shop-width: min(44vw, 360px);
   }
 
   #shop {
     padding-right: env(safe-area-inset-right);
+  }
+
+  #shop:has(.player-slots) {
+    min-width: calc(320px + env(safe-area-inset-right));
   }
 
   .shop-head {
@@ -903,6 +925,16 @@ dialog .row.end {
 
   .hint {
     display: none;
+  }
+}
+
+@media (max-width: 320px) {
+  .slots.player-slots {
+    padding-inline: 8px;
+  }
+
+  .slot-row .slot {
+    padding-inline: 5px;
   }
 }
 

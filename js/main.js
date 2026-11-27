@@ -24,8 +24,8 @@ const $ = (selector) => document.querySelector(selector);
 
 // Раскладка на телефоне - те же условия, что в style.css: вертикально панель
 // снизу, горизонтально - справа. TOUCH - управляют пальцем, а не мышью
-const PHONE = matchMedia('(max-width: 760px) and (orientation: portrait), (max-width: 560px)');
-const LANDSCAPE = matchMedia('(max-height: 500px) and (orientation: landscape) and (min-width: 561px)');
+const PHONE = matchMedia('(max-width: 760px) and (orientation: portrait), (max-width: 560px) and (min-height: 501px), (max-width: 449px)');
+const LANDSCAPE = matchMedia('(max-height: 500px) and (orientation: landscape) and (min-width: 450px)');
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 
 // На телефоне - сколько пикселей сцены закрыто: сверху шапкой и снизу краем
@@ -63,6 +63,7 @@ const catalog = await fetch('catalog.json', { cache: 'no-cache' }).then((respons
 });
 const wardrobe = new Wardrobe(catalog);
 const RARITIES = catalog.rarities || {};
+const rarityOrder = Object.keys(RARITIES);
 const SETS = catalog.sets || {};
 // Номера вещей, убранных из игры: в старых ссылках они просто пропускаются
 const RETIRED = new Set(Object.values(catalog.retired || {}));
@@ -268,39 +269,21 @@ const FRAMES = {
   wings: { y: 1.12, half: 0.98 },
   tail: { y: 0.8, half: 0.62, turn: 2.5 },
 };
-// От чего зависит картинка вещи: если это поменялось - перерисовать. Обувь -
-// и от верха: подол кимоно и ноги под платьем видны на картинке обуви. Верх
-// - и от низа с обувью: длинный верх их обходит, а нагрудник комбинезона
-// ложится поверх верха. Низ - и от обуви: штаны заправлены в сапоги
-const DEPENDS = {
-  headwear: ['skin', 'hair', 'hair_color', 'eyes', 'nose', 'ears', 'head_extra'],
-  head_extra: ['skin', 'hair', 'hair_color', 'headwear', 'ears', 'eyes', 'nose'],
-  ears: ['skin', 'hair', 'hair_color', 'headwear', 'head_extra', 'eyes', 'nose'],
-  hair: ['skin', 'hair_color', 'headwear', 'eyes', 'nose', 'ears', 'head_extra'],
-  eyes: ['skin', 'eye_color', 'hair_color', 'nose'],
-  nose: ['skin', 'eye_color', 'hair_color', 'eyes'],
-  top: ['skin', 'bottom', 'shoes'],
-  bottom: ['skin', 'top', 'shoes'],
-  shoes: ['skin', 'bottom', 'top'],
-  wings: ['skin', 'top', 'hair', 'hair_color', 'headwear', 'head_extra', 'ears', 'eyes', 'nose', 'tail'],
-  tail: ['skin', 'top', 'bottom', 'wings', 'shoes'],
-};
+// У каждой вещи хранится только последний снимок. Сверяем весь образ в кадре:
+// например, в карточке причёски видны глаза, а на картинке крыльев — ещё и обувь.
 const thumbs = new Map();
-const thumbKey = (slotId, item) => [slotId, item ? item.id : '-', ...DEPENDS[slotId].map((s) => look[s])].join('|');
 
 // Образ для картинки вещи. Под платьем низ не виден - на картинках низа
 // вместо платья надет верх по умолчанию, иначе все они были бы одинаковые
 function thumbLook(slotId, item) {
-  const next = { ...look, [slotId]: item ? item.id : null };
+  const next = { ...look, [slotId]: item.id };
   if (slotId === 'bottom' && hidesBottom(wardrobe.byId.get(next.top))) next.top = wardrobe.defaultLook().top;
   return next;
 }
 
-function thumbFor(slotId, item) {
+function thumbFor(slotId, item, next) {
   const frame = isLong(item) ? FRAMES.longTop : FRAMES[slotId];
-  const key = thumbKey(slotId, item);
-  if (thumbs.has(key)) return thumbs.get(key);
-  const model = buildFigure(wardrobe, thumbLook(slotId, item));
+  const model = buildFigure(wardrobe, next);
   model.rotation.y = frame.turn ?? 0.45;
   thumbScene.add(model);
   thumbCamera.position.set(0, frame.y + 0.5, 6);
@@ -310,7 +293,6 @@ function thumbFor(slotId, item) {
   thumbRenderer.render(thumbScene, thumbCamera);
   const url = thumbRenderer.domElement.toDataURL('image/png');
   thumbScene.remove(model);
-  thumbs.set(key, url);
   return url;
 }
 
@@ -320,58 +302,76 @@ function thumbFor(slotId, item) {
 const thumbQueue = [];
 
 function thumbInto(img, slotId, item) {
-  const ready = thumbs.get(thumbKey(slotId, item));
-  if (ready) {
-    img.src = ready;
+  const next = thumbLook(slotId, item);
+  const key = wardrobe.slots.map((slot) => next[slot.id]).join('|');
+  const ready = thumbs.get(item.id);
+  if (ready?.key === key) {
+    img.src = ready.url;
     return;
   }
-  if (thumbQueue.push({ img, slotId, item }) === 1) setTimeout(drawQueuedThumb, 0);
+  if (thumbQueue.push({ img, slotId, item, next, key }) === 1) setTimeout(drawQueuedThumb, 0);
 }
 
 function drawQueuedThumb() {
   const job = thumbQueue.shift();
-  if (job && job.img.isConnected) job.img.src = thumbFor(job.slotId, job.item);
+  if (job && job.img.isConnected) {
+    const url = thumbFor(job.slotId, job.item, job.next);
+    thumbs.set(job.item.id, { key: job.key, url });
+    job.img.src = url;
+  }
   if (thumbQueue.length) setTimeout(drawQueuedThumb, 0);
 }
 
 // ---------------------------------------------------------------- гардероб
 
 let look = initialLook();
-let currentSlot = wardrobe.slots[0].id;
+const playerRows = [
+  ['hair', 'eyes', 'nose'],
+  ['ears', 'headwear'],
+  ['top', 'bottom', 'shoes'],
+  ['head_extra', 'wings', 'tail'].filter((id) => itemsFor(id).length > 0),
+  ['skin', 'eye_color', 'hair_color'],
+].filter((row) => row.length > 0);
+let currentSlot = catalogMode ? wardrobe.slots[0].id : playerRows[0][0];
 const shopList = $('#shop-list');
 
 function itemsFor(slotId) {
   return wardrobe.inSlot(slotId).filter((item) => owned.has(item.id));
 }
 
-// Необязательный слот, где у игрока ничего нет (крылья, хвост - пока
-// только у NPC), в его гардеробе не показывается
-function slotShown(slot) {
-  return catalogMode || !slot.optional || itemsFor(slot.id).length > 0;
+function slotButton(slot) {
+  const chip = document.createElement('button');
+  chip.className = `slot${slot.id === currentSlot ? ' on' : ''}`;
+  chip.textContent = slot.name;
+  if (slot.colors && look[slot.id]) {
+    const dot = document.createElement('i');
+    dot.style.background = wardrobe.byId.get(look[slot.id]).color;
+    chip.prepend(dot);
+  }
+  chip.addEventListener('click', () => {
+    setSheet(false);
+    currentSlot = slot.id;
+    renderSlots();
+    renderCards();
+  });
+  return chip;
 }
 
 function renderSlots() {
   const nav = $('#slots');
   nav.replaceChildren();
-  for (const slot of wardrobe.slots) {
-    if (!slotShown(slot)) continue;
-    const chip = document.createElement('button');
-    chip.className = `slot${slot.id === currentSlot ? ' on' : ''}`;
-    chip.textContent = slot.name;
-    if (slot.colors && look[slot.id]) {
-      const dot = document.createElement('i');
-      dot.style.background = wardrobe.byId.get(look[slot.id]).color;
-      chip.prepend(dot);
-    }
-    chip.addEventListener('click', () => {
-      setSheet(false);
-      currentSlot = slot.id;
-      renderSlots();
-      renderCards();
-    });
-    nav.append(chip);
-    // На телефоне слоты листаются вбок - выбранный не должен уехать за край
-    if (slot.id === currentSlot) requestAnimationFrame(() => chip.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  nav.classList.toggle('player-slots', !catalogMode);
+  if (catalogMode) {
+    nav.append(...wardrobe.slots.map(slotButton));
+    // На телефоне полный каталог листается вбок.
+    requestAnimationFrame(() => nav.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    return;
+  }
+  for (const ids of playerRows) {
+    const row = document.createElement('div');
+    row.className = 'slot-row';
+    row.append(...ids.map((id) => slotButton(wardrobe.slotById.get(id))));
+    nav.append(row);
   }
 }
 
@@ -380,7 +380,7 @@ function renderCards() {
   shopList.replaceChildren();
   const cards = document.createElement('div');
   cards.className = 'cards';
-  const list = itemsFor(slot.id);
+  const list = itemsFor(slot.id).sort((a, b) => rarityOrder.indexOf(a.rarity) - rarityOrder.indexOf(b.rarity));
   if (slot.optional) cards.append(makeCard(slot, null));
   for (const item of list) cards.append(makeCard(slot, item));
   const heading = document.createElement('h3');
