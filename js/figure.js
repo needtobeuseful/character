@@ -1307,15 +1307,15 @@ function buildBottom(g, item, skin, shoes = null, tail = null) {
 // голые руки. sleeve - цвет или материал ткани. cuff - манжета (цвет или
 // материал), fat - рукав потолще (плюшевая куртка). Руки - в
 // g.userData.arms: ими можно помахать (продавец в магазине)
-function buildArms(g, sleeve, skin, kind, { cuff = null, fat = false } = {}) {
+function buildArms(g, sleeve, skin, kind, { cuff = null, fat = false, shoulderX = 0.3, tilt } = {}) {
   const arms = [];
   const cloth = sleeve && (sleeve.isMaterial ? sleeve : mat(sleeve));
   const band = cuff && (cuff.isMaterial ? cuff : mat(cuff));
   const wide = ['puffy', 'puffy_long', 'bell'].includes(kind) || fat;
   for (const s of [-1, 1]) {
     const arm = new THREE.Group();
-    arm.position.set(s * 0.3, 1.17, 0);
-    arm.rotation.z = s * (wide ? 0.2 : 0.13);
+    arm.position.set(s * shoulderX, 1.17, 0);
+    arm.rotation.z = s * (tilt ?? (wide ? 0.2 : 0.13));
     g.add(arm);
     if (cloth && kind === 'puffy') {
       const puff = sphere(arm, 0.5, cloth, 0, -0.2, 0, 14);
@@ -1803,18 +1803,26 @@ const COAT_CUTS = {
 };
 
 // Выше подола применяем посадку по выкройке, ниже плавно отпускаем ткань.
-function fitUnderCoat(p, cut) {
+// gap - на сколько ткань ложится глубже полотна
+function fitUnderCoat(p, cut, gap = 0.012) {
   const { rows, n } = cut;
   const hem = rows[rows.length - 1][0];
   if (p.y < hem - 0.2 || p.y > rows[0][0]) return false;
   const depth = (rows[0][0] - p.y) / (rows[0][0] - hem);
   const [, a, b] = rowAt(rows, depth);
-  const radius = (Math.abs(p.x / (a - 0.012)) ** n + Math.abs(p.z / (b - 0.012)) ** n) ** (1 / n);
+  const radius = (Math.abs(p.x / (a - gap)) ** n + Math.abs(p.z / (b - gap)) ** n) ** (1 / n);
   if (radius <= 1) return false;
   const scale = mix(1 / radius, 1, smoothStep(hem - 0.04, hem - 0.2, p.y));
   p.x *= scale;
   p.z *= scale;
   return true;
+}
+
+// Под воротником и кантом хаори юбке нужно больше места. В разрезе
+// оставляем исходный профиль и пряжку, а подъюбник укладываем глубже.
+function witchSkirtGap(p, mesh) {
+  const front = p.z > 0 ? smoothStep(0.055, 0.03, Math.abs(p.x)) : 0;
+  return mix(0.036, 0.012, front) + (mesh.userData.coatLayer === 'under' ? 0.014 : 0);
 }
 
 // Трубка вдоль кривой толщиной radiusAt(t) (t от 0 до 1 вдоль неё): кант,
@@ -2763,7 +2771,7 @@ Object.assign(BOTTOMS, {
     const layer = (key, top, hem, a, b, phase, depth) => shell(key, (u, v) => [u * Math.PI * 2,
       mix(top, hem, v) - depth * teeth(u + phase, 9) * smoothStep(0.4, 1, v), mix(0.237, a, v ** 0.9), mix(0.157, b, v ** 0.9)],
     { nu: 72, nv: 10, n: 2.4 });
-    place(g, layer('witch-petticoat', 0.8, 0.53, 0.345, 0.29, 0.5 / 9, 0.07), twoSided(purple, 0.75));
+    place(g, layer('witch-petticoat', 0.8, 0.53, 0.345, 0.29, 0.5 / 9, 0.07), twoSided(purple, 0.75)).userData.coatLayer = 'under';
     place(g, layer('witch-skirt', 0.815, 0.56, 0.375, 0.315, 0, 0.13), twoSided(black, 0.8));
     belt(g, mat(purple, { rough: 0.7 }), mat(item.trim || '#e8c25a', { metal: 0.6, rough: 0.3 }), 0.8, 0.49);
   },
@@ -2823,7 +2831,7 @@ Object.assign(BOTTOMS, {
 });
 
 // Туловище от 0.76 до 1.24.
-function buildTop(g, item, skin) {
+function buildTop(g, item, skin, bottom) {
   const color = item ? item.color : '#4f7fe0';
   const accent = item && item.accent ? item.accent : shade(color, 1.35);
   const style = item ? item.style : 'tshirt';
@@ -2883,7 +2891,9 @@ function buildTop(g, item, skin) {
       collar.rotation.x = Math.PI / 2;
       buildArms(g, color, skin, 'long');
     } else if (style === 'tank') {
-      buildArms(g, null, skin, 'none');
+      // Пройма майки уже обычного рукава. У двух пышных юбок оставляем место для кистей.
+      const wideSkirt = bottom?.style === 'ruffle' || bottom?.style === 'witch_skirt';
+      buildArms(g, null, skin, 'none', { shoulderX: 0.26, tilt: wideSkirt ? 0.26 : 0.2 });
     } else {
       buildArms(g, color, skin, 'short');
     }
@@ -2997,6 +3007,7 @@ function topOver(head, group) {
 
 // Укладывает ткань под пальто или волосы под шапку. Копию геометрии
 // создаём при первом смещении вершины и используем во всех таких образах.
+// fitPoint(p, mesh) получает и саму деталь.
 const tuckPoint = new THREE.Vector3();
 function tuck(group, ruleKey, fitPoint, normals = false) {
   group.updateMatrixWorld(true);
@@ -3013,7 +3024,7 @@ function tuck(group, ruleKey, fitPoint, normals = false) {
       let copy = null;
       for (let i = 0; i < position.count; i++) {
         tuckPoint.fromBufferAttribute(position, i).applyMatrix4(local);
-        if (!fitPoint(tuckPoint)) continue;
+        if (!fitPoint(tuckPoint, mesh)) continue;
         if (!copy) copy = source.clone();
         tuckPoint.applyMatrix4(back);
         copy.attributes.position.setXYZ(i, tuckPoint.x, tuckPoint.y, tuckPoint.z);
@@ -6936,9 +6947,13 @@ function buildBody(body, items, skin) {
     tuck(lower, `boot|${bootTop}`, (p) => tuckIntoBoot(p, bootTop));
   }
   buildShoes(shoes, items.shoes, skin, bottom, lower);
-  buildTop(upper, items.top, skin);
+  buildTop(upper, items.top, skin, bottom);
   const coat = items.top && COAT_CUTS[items.top.style];
-  if (coat) tuck(lower, items.top.style, (p) => fitUnderCoat(p, coat));
+  if (items.top?.style === 'haori' && bottom?.style === 'witch_skirt') {
+    tuck(lower, 'haori|witch_skirt', (p, mesh) => fitUnderCoat(p, coat, witchSkirtGap(p, mesh)));
+  } else if (coat) {
+    tuck(lower, items.top.style, (p) => fitUnderCoat(p, coat));
+  }
   // Нагрудник комбинезона ложится поверх верха - когда верх уже надет
   if (bottom && bottom.style === 'overalls') overallsBib(lower, upper, bottom, items.top);
   // Руки - у всей фигурки: ими машет продавец
